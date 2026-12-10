@@ -152,6 +152,11 @@ export class MeshtasticProtocol extends BaseProtocol {
       node.snr = update.snr;
     }
 
+    // Hops between this node and our radio (0 = heard directly)
+    if (typeof update.hopsAway === 'number' && update.hopsAway >= 0) {
+      node.hopsAway = update.hopsAway;
+    }
+
     // Store back in catalog
     this.nodeCatalog.set(nodeNum, node);
 
@@ -271,6 +276,25 @@ export class MeshtasticProtocol extends BaseProtocol {
         const nodeId = this.normalizeNodeId(packet.from);
         console.log(`[Meshtastic] 📦 Text message from ${nodeId} on channel ${packet.channel}`);
       }
+
+      // Topology: how many hops this packet took to reach us (hopStart - hopLimit; firmware
+      // 2.3+ sets hopStart). 0 hops = heard directly, and then rxSnr is that link's SNR.
+      try {
+        if (packet.from && packet.from !== this.myNodeNum && !packet.viaMqtt &&
+            packet.hopStart > 0 && typeof packet.hopLimit === 'number' && packet.hopStart >= packet.hopLimit) {
+          const hops = packet.hopStart - packet.hopLimit;
+          const prev = this.nodeCatalog.get(packet.from);
+          const snrChanged = hops === 0 && packet.rxSnr && prev?.snr !== packet.rxSnr;
+          if (!prev || prev.hopsAway !== hops || snrChanged) {
+            const update = { hopsAway: hops };
+            if (hops === 0 && packet.rxSnr) update.snr = packet.rxSnr;
+            const catalogedNode = this.updateNodeCatalog(packet.from, update, 'MeshPacket hops');
+            if (catalogedNode) this.emit('node', catalogedNode);
+          }
+        }
+      } catch (error) {
+        // Topology is best effort; never let it break packet handling
+      }
       // All other packet types are handled silently by their specific event handlers
     });
 
@@ -378,6 +402,7 @@ export class MeshtasticProtocol extends BaseProtocol {
           shortName: node.user.shortName,
           hwModel: this.getHwModelName(node.user.hwModel),
           snr: node.snr,
+          hopsAway: node.hopsAway,
           position: node.position && node.position.latitudeI && node.position.longitudeI ? {
             latitude: node.position.latitudeI / 1e7,
             longitude: node.position.longitudeI / 1e7,
@@ -537,6 +562,21 @@ export class MeshtasticProtocol extends BaseProtocol {
         }
       } catch (error) {
         console.error('[Meshtastic] Error handling user packet:', error);
+      }
+    });
+
+    // Neighbor Info module packets: a node's list of the nodes it hears directly (with SNR).
+    // Only nodes with the Neighbor Info module enabled send these (off by default).
+    this.device.events.onNeighborInfoPacket?.subscribe((packet) => {
+      try {
+        const info = packet.data || {};
+        const from = info.nodeId || packet.from;
+        const neighbors = (info.neighbors || [])
+          .filter(n => n && n.nodeId)
+          .map(n => ({ num: n.nodeId, snr: n.snr }));
+        if (from) this.emit('neighbor-info', { from, neighbors });
+      } catch (error) {
+        console.error('[Meshtastic] Error handling neighbor info packet:', error);
       }
     });
 

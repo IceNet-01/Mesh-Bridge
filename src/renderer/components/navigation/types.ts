@@ -9,6 +9,7 @@ export type Tab =
   | 'tactical'
   | 'siteplanner'
   | 'networkhealth'
+  | 'topology'
   | 'emergency'
   | 'configuration'
   | 'integrations'

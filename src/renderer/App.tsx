@@ -132,6 +132,8 @@ function App() {
         return {};
       case 'networkhealth':
         return { nodes, radios, messages };
+      case 'topology':
+        return { nodes, radios };
       case 'emergency':
         return { nodes, radios, messages, onSendMessage: sendMessage };
       case 'configuration':

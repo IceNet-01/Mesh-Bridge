@@ -70,6 +70,11 @@ export function getNavigationConfig(
           label: 'Network Health'
         },
         {
+          id: 'topology',
+          icon: 'topology',
+          label: 'Topology'
+        },
+        {
           id: 'emergency',
           icon: 'emergency',
           label: 'Emergency Response'
