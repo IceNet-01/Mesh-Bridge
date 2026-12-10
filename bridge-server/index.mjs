@@ -20,7 +20,7 @@ import { MeshDevice } from '@meshtastic/core';
 import { WebSocketServer } from 'ws';
 import { SerialPort } from 'serialport';
 import { createServer } from 'http';
-import { readFileSync, writeFileSync, existsSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync, realpathSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { networkInterfaces } from 'os';
@@ -41,6 +41,16 @@ if (!globalThis.crypto) {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const distPath = join(__dirname, '..', 'dist');
+
+/** Resolve a serial device path (e.g. a /dev/serial/by-id/... link) to its real device. */
+function resolveSerialPath(p) {
+  try { return realpathSync(p); } catch { return p; }
+}
+
+/** BRIDGE_SERIAL_PORTS="/dev/serial/by-id/...,..." as a list (empty = no allowlist). */
+function getSerialAllowlist() {
+  return (process.env.BRIDGE_SERIAL_PORTS || '').split(',').map(s => s.trim()).filter(Boolean);
+}
 const configPath = join(__dirname, 'bridge-config.json');
 
 class MeshtasticBridgeServer {
@@ -1592,7 +1602,13 @@ class MeshtasticBridgeServer {
         }
 
         // Exclude user-configured excluded ports
-        if (this.excludedPorts.includes(port.path)) {
+        if (this.isPortExcluded(port.path)) {
+          return false;
+        }
+
+        // With BRIDGE_SERIAL_PORTS set, list only those ports (the dashboard's auto-scan
+        // connects whatever is listed here)
+        if (!this.isPortAllowed(port.path)) {
           return false;
         }
 
@@ -1787,9 +1803,22 @@ class MeshtasticBridgeServer {
       const portHash = portPath.replace(/[^a-zA-Z0-9]/g, '-');
       const radioId = `radio-${portHash}`;
 
-      // Check if a radio already exists for this port
+      // Serial ports outside BRIDGE_SERIAL_PORTS are never opened (Bluetooth is not affected)
+      if (protocol !== 'bluetooth' && !this.isPortAllowed(portPath)) {
+        console.log(`🚫 Not connecting ${portPath}: not in BRIDGE_SERIAL_PORTS`);
+        if (ws) {
+          ws.send(JSON.stringify({
+            type: 'error',
+            error: `Port ${portPath} is not in BRIDGE_SERIAL_PORTS on the bridge server`
+          }));
+        }
+        return;
+      }
+
+      // Check if a radio already exists for this port (by resolved path, so a by-id link
+      // and the ttyACM device it points to count as the same port)
       for (const [existingId, existingRadio] of this.radios.entries()) {
-        if (existingRadio.port === portPath) {
+        if (existingRadio.port === portPath || resolveSerialPath(existingRadio.port) === resolveSerialPath(portPath)) {
           console.log(`ℹ️  Radio already connected to ${portPath} (${existingId})`);
           return; // Don't create duplicate
         }
@@ -2091,10 +2120,57 @@ class MeshtasticBridgeServer {
   }
 
   /**
+   * True if a port is excluded. Compares resolved device paths, so an exclusion given as a
+   * stable /dev/serial/by-id/... link still matches if ttyACM numbering changes after a reboot.
+   */
+  isPortExcluded(portPath) {
+    const target = resolveSerialPath(portPath);
+    return this.excludedPorts.some(ex => ex === portPath || resolveSerialPath(ex) === target);
+  }
+
+  /**
+   * True if a serial port may be opened. With BRIDGE_SERIAL_PORTS set, only the listed ports
+   * (compared by resolved path) may be opened: by auto-connect, by the dashboard's auto-scan,
+   * or by a manual connect. Without the variable every port is allowed.
+   */
+  isPortAllowed(portPath) {
+    const allow = getSerialAllowlist();
+    if (allow.length === 0) return true;
+    const target = resolveSerialPath(portPath);
+    return allow.some(p => p === portPath || resolveSerialPath(p) === target);
+  }
+
+  /**
+   * True if a connected radio already uses this port, also when one side is a by-id link
+   * and the other the ttyACM device it points to.
+   */
+  isPortInUse(portPath) {
+    const target = resolveSerialPath(portPath);
+    return Array.from(this.radios.values()).some(
+      radio => radio.port === portPath || resolveSerialPath(radio.port) === target
+    );
+  }
+
+  /**
    * Auto-scan for radios and connect to them (headless mode)
    */
   async autoScanAndConnect() {
     try {
+      // Optional allowlist: BRIDGE_SERIAL_PORTS="/dev/serial/by-id/...,..." (comma-separated).
+      // When set, only these ports are auto-connected, by their stable path, and nothing else
+      // is ever opened automatically (protects radios owned by other programs, e.g. an RNode).
+      const allow = getSerialAllowlist();
+      if (allow.length > 0) {
+        for (const p of allow) {
+          if (!existsSync(p) || this.isPortExcluded(p)) continue;
+          if (!this.isPortInUse(p)) {
+            console.log(`🔌 Auto-connecting to ${p} (BRIDGE_SERIAL_PORTS)...`);
+            await this.connectRadio(null, p, 'meshtastic');
+          }
+        }
+        return;
+      }
+
       const ports = await SerialPort.list();
 
       // Filter for actual USB/ACM devices (same filter as listPorts)
@@ -2104,7 +2180,7 @@ class MeshtasticBridgeServer {
         }
 
         // Exclude user-configured excluded ports
-        if (this.excludedPorts.includes(port.path)) {
+        if (this.isPortExcluded(port.path)) {
           return false;
         }
 
@@ -2129,11 +2205,7 @@ class MeshtasticBridgeServer {
       // Try to connect to any ports we're not already connected to
       for (const port of filteredPorts) {
         // Check if already connected
-        const alreadyConnected = Array.from(this.radios.values()).some(
-          radio => radio.port === port.path
-        );
-
-        if (!alreadyConnected) {
+        if (!this.isPortInUse(port.path)) {
           console.log(`🔌 Auto-connecting to ${port.path}...`);
           // Call connectRadio without websocket (headless mode)
           await this.connectRadio(null, port.path, 'meshtastic');
