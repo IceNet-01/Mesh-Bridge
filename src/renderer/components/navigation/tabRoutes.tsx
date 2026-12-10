@@ -1,20 +1,23 @@
-import { ComponentType } from 'react';
+import { ComponentType, lazy, LazyExoticComponent } from 'react';
 import { Tab } from './types';
 import Dashboard from '../Dashboard';
-import DeviceManager from '../DeviceManager';
-import NodeList from '../NodeList';
-import MessageMonitor from '../MessageMonitor';
-import { MapView } from '../MapView';
-import TacticalView from '../TacticalView';
-import SitePlanner from '../SitePlanner';
-import NetworkHealth from '../NetworkHealth';
-import EmergencyAndWeather from '../EmergencyAndWeather';
-import BridgeConfigurationConsolidated from '../BridgeConfigurationConsolidated';
-import Integrations from '../Integrations';
-import SystemSettings from '../SystemSettings';
+
+// Every view except the dashboard loads on first use, so the first load over a phone
+// connection doesn't carry the map (leaflet) and chart (recharts) libraries.
+const DeviceManager = lazy(() => import('../DeviceManager'));
+const NodeList = lazy(() => import('../NodeList'));
+const MessageMonitor = lazy(() => import('../MessageMonitor'));
+const MapView = lazy(() => import('../MapView').then(m => ({ default: m.MapView })));
+const TacticalView = lazy(() => import('../TacticalView'));
+const SitePlanner = lazy(() => import('../SitePlanner'));
+const NetworkHealth = lazy(() => import('../NetworkHealth'));
+const EmergencyAndWeather = lazy(() => import('../EmergencyAndWeather'));
+const BridgeConfigurationConsolidated = lazy(() => import('../BridgeConfigurationConsolidated'));
+const Integrations = lazy(() => import('../Integrations'));
+const SystemSettings = lazy(() => import('../SystemSettings'));
 
 interface TabRoute {
-  component: ComponentType<any>;
+  component: ComponentType<any> | LazyExoticComponent<ComponentType<any>>;
   fullHeight?: boolean;
 }
 

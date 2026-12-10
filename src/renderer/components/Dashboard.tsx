@@ -1,6 +1,8 @@
-import { useMemo, ReactElement } from 'react';
+import { useMemo, ReactElement, lazy, Suspense } from 'react';
 import { Radio, Statistics, Message } from '../types';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+
+// recharts is large: load the chart after the rest of the dashboard
+const MessageRateChart = lazy(() => import('./MessageRateChart'));
 
 interface DashboardProps {
   radios: Radio[];
@@ -86,17 +88,9 @@ function Dashboard({ radios, statistics, messages }: DashboardProps) {
       {/* Message Rate Chart */}
       <div className="card p-4 md:p-6">
         <h3 className="text-lg md:text-xl font-bold text-white mb-4">Message Rate</h3>
-        <ResponsiveContainer width="100%" height={200}>
-          <LineChart data={chartData}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-            <XAxis dataKey="time" stroke="#94a3b8" />
-            <YAxis stroke="#94a3b8" />
-            <Tooltip
-              contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }}
-            />
-            <Line type="monotone" dataKey="rate" stroke="#0ea5e9" strokeWidth={2} />
-          </LineChart>
-        </ResponsiveContainer>
+        <Suspense fallback={<div className="h-[200px] rounded-lg bg-slate-900/30 animate-pulse" />}>
+          <MessageRateChart data={chartData} />
+        </Suspense>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
