@@ -35,3 +35,6 @@ coverage/
 # TypeScript
 *.tsbuildinfo
 bridge-server/bridge-config.json
+
+# Server node database and message history (store.mjs)
+bridge-server/data/

@@ -24,6 +24,7 @@ import { readFileSync, writeFileSync, existsSync, realpathSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { networkInterfaces } from 'os';
+import { MeshStore } from './store.mjs';
 import nodemailer from 'nodemailer';
 import mqtt from 'mqtt';
 import { Client, GatewayIntentBits } from 'discord.js';
@@ -60,8 +61,16 @@ class MeshtasticBridgeServer {
     this.wss = null;
     this.radios = new Map(); // radioId -> { device, transport, port, info }
     this.clients = new Set(); // WebSocket clients
-    this.messageHistory = [];
     this.maxHistorySize = 1000;              // Keep last 1000 messages (increased for high uptime)
+
+    // Node database + message history kept by the server and saved to disk, so every
+    // dashboard (a phone included) opens with the full picture. See store.mjs.
+    this.store = new MeshStore({
+      dataDir: process.env.BRIDGE_DATA_DIR || join(__dirname, 'data'),
+      maxMessages: this.maxHistorySize,
+    });
+    this.store.load();
+    this.messageHistory = this.store.messages; // same array: pushes below are saved
     this.seenMessageIds = new Set();         // Track message IDs for deduplication
     this.maxSeenMessages = 2000;             // Limit size of seen messages set (increased)
     this.seenMessageTimestamps = new Map();  // Track when message IDs were added for age-based cleanup
@@ -1183,6 +1192,12 @@ class MeshtasticBridgeServer {
         messages: this.messageHistory
       }));
 
+      // Send the node database, so a new browser doesn't start with an empty node list
+      ws.send(JSON.stringify({
+        type: 'nodes-snapshot',
+        nodes: this.store.getNodes()
+      }));
+
       // Send console output buffer to new client
       ws.send(JSON.stringify({
         type: 'console-history',
@@ -1947,17 +1962,16 @@ class MeshtasticBridgeServer {
         }
         // Nodes are logged when first discovered, don't spam on every update
 
-        // Broadcast node info to clients
+        // Merge into the server's node database, then broadcast the merged node
+        const { _timestamps, ...nodeFields } = meshNode;
+        const storedNode = this.store.upsertNode(nodeFields, radioId);
+
         this.broadcast({
           type: 'node-info',
           radioId: radioId,
-          node: {
-            ...meshNode,
-            lastHeard: meshNode.lastHeard.toISOString(),
-            position: meshNode.position ? {
-              ...meshNode.position,
-              time: meshNode.position.time?.toISOString()
-            } : undefined,
+          node: storedNode || {
+            ...nodeFields,
+            lastHeard: meshNode.lastHeard?.toISOString?.() || new Date().toISOString(),
             fromRadio: radioId
           }
         });
@@ -2274,6 +2288,9 @@ class MeshtasticBridgeServer {
    */
   performMemoryCleanup() {
     try {
+      // Drop stored nodes/messages past their retention
+      this.store.prune();
+
       const now = Date.now();
       const oneHourAgo = now - (60 * 60 * 1000); // 1 hour in milliseconds
 
@@ -2430,6 +2447,7 @@ class MeshtasticBridgeServer {
           if (this.messageHistory.length > this.maxHistorySize) {
             this.messageHistory.shift();
           }
+          this.store.scheduleSave();
 
           this.broadcast({
             type: 'message',
@@ -2500,6 +2518,7 @@ class MeshtasticBridgeServer {
         if (this.messageHistory.length > this.maxHistorySize) {
           this.messageHistory.shift();
         }
+        this.store.scheduleSave();
 
         // Broadcast to all connected clients
         this.broadcast({
@@ -3942,6 +3961,13 @@ class MeshtasticBridgeServer {
         text: truncatedText,
         sent: true, // Mark as sent (not received)
       };
+
+      // Keep it in the history too, so other and later clients see what was sent
+      this.messageHistory.push(sentMessage);
+      if (this.messageHistory.length > this.maxHistorySize) {
+        this.messageHistory.shift();
+      }
+      this.store.scheduleSave();
 
       // Broadcast the sent message to all clients so it appears in message log immediately
       this.broadcast({
@@ -5891,6 +5917,9 @@ class MeshtasticBridgeServer {
    * Shutdown the server gracefully
    */
   async shutdown() {
+    // Write the node database and message history before exiting
+    this.store?.saveNow();
+
     console.log('\n🛑 Shutting down bridge server...');
 
     // Stop advertisement bot
