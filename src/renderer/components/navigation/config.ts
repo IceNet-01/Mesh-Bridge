@@ -42,6 +42,11 @@ export function getNavigationConfig(
           label: 'Messages',
           badge: () => messages.length
         },
+        {
+          id: 'mailbox',
+          icon: 'mailbox',
+          label: 'Mailbox'
+        },
       ]
     },
     {

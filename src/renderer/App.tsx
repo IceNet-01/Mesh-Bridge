@@ -125,6 +125,8 @@ function App() {
         return { nodes, radios };
       case 'messages':
         return { messages, radios };
+      case 'mailbox':
+        return { nodes, radios };
       case 'map':
       case 'tactical':
         return { nodes, radios };

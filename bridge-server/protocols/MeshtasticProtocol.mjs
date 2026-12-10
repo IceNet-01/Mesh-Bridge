@@ -321,6 +321,11 @@ export class MeshtasticProtocol extends BaseProtocol {
         console.log(`[Meshtastic] 📦 Text message from ${nodeId} on channel ${packet.channel}`);
       }
 
+      // Store-and-forward: any packet from another node means it is reachable right now
+      if (packet.from && packet.from !== this.myNodeNum && !packet.viaMqtt) {
+        this.emit('heard', { from: packet.from });
+      }
+
       // Topology: how many hops this packet took to reach us (hopStart - hopLimit; firmware
       // 2.3+ sets hopStart). 0 hops = heard directly, and then rxSnr is that link's SNR.
       try {

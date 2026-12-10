@@ -5,6 +5,7 @@ export type Tab =
   | 'devices'
   | 'nodes'
   | 'messages'
+  | 'mailbox'
   | 'map'
   | 'tactical'
   | 'siteplanner'

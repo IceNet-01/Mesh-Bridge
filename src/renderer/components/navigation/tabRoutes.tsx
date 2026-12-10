@@ -7,6 +7,7 @@ import Dashboard from '../Dashboard';
 const DeviceManager = lazy(() => import('../DeviceManager'));
 const NodeList = lazy(() => import('../NodeList'));
 const MessageMonitor = lazy(() => import('../MessageMonitor'));
+const MailboxView = lazy(() => import('../MailboxView'));
 const MapView = lazy(() => import('../MapView').then(m => ({ default: m.MapView })));
 const TacticalView = lazy(() => import('../TacticalView'));
 const SitePlanner = lazy(() => import('../SitePlanner'));
@@ -34,6 +35,9 @@ export const TAB_ROUTES: Record<Tab, TabRoute> = {
   },
   messages: {
     component: MessageMonitor,
+  },
+  mailbox: {
+    component: MailboxView,
   },
   map: {
     component: MapView,
