@@ -164,7 +164,7 @@ This roadmap outlines the evolution of Mesh Bridge from inception to future rele
 
 ---
 
-## Phase 7: Radio Configuration (v0.25.11.2 - Current) ✅ COMPLETED
+## Phase 7: Radio Configuration (v0.25.11.2) ✅ COMPLETED
 
 ### Complete Radio Control ✅
 - ✅ Channel configuration via serial port
@@ -196,6 +196,35 @@ This roadmap outlines the evolution of Mesh Bridge from inception to future rele
 
 ---
 
+## Phase 7b: Phone, Messaging & Operations (v0.25.12 - Current) ✅ COMPLETED
+
+Released 2026-12-10 (PRs #74–#82); see the [CHANGELOG](CHANGELOG.md).
+
+### Phone-Friendly Dashboard ✅
+- ✅ Phone layout: top bar, bottom tabs, "More" sheet, cards instead of tables
+- ✅ 44 px tap targets, iPhone safe areas, no horizontal scrolling
+- ✅ Add to Home Screen (icons, meta, manifest)
+- ✅ Message composer within thumb reach
+- ✅ Automatic reconnect when a phone wakes the page
+- ✅ Views loaded on demand (first load 314 KB → 87 KB gzipped)
+
+### Messaging ✅
+- ✅ Direct messages to one node
+- ✅ Reply to a message as a DM
+- ✅ Message a node from the node list or topology
+- ✅ DM badge and filter
+
+### Server ✅
+- ✅ Server-side node database and message history (saved to disk)
+- ✅ Radio auto-connect on the server only; `BRIDGE_SERIAL_PORTS` allowlist
+- ✅ Phone alerts via webhook for DMs and #sos (Home Assistant, ntfy)
+- ✅ One systemd unit with Node by absolute path and a native-module check
+
+### Diagnostics ✅
+- ✅ Topology view: hops, direct links by SNR, Neighbor Info links
+
+---
+
 ## Phase 8: Next Release (v0.26.0) 📋 PLANNED
 
 ### Module Configuration 🚧
@@ -223,7 +252,7 @@ This roadmap outlines the evolution of Mesh Bridge from inception to future rele
 ### Improved Diagnostics 📋
 - 📋 Real-time packet analyzer
 - 📋 Signal strength heatmap
-- 📋 Mesh topology visualization
+- ✅ Mesh topology visualization (v0.25.12)
 - 📋 Packet loss analysis
 - 📋 Network performance metrics
 
@@ -242,7 +271,7 @@ This roadmap outlines the evolution of Mesh Bridge from inception to future rele
 - 📋 Scripting engine for custom automation
 - 📋 Event-based triggers
 - 📋 Scheduled tasks
-- 📋 Webhook support for external integrations
+- 🚧 Webhook support for external integrations (outgoing alert webhook done in v0.25.12)
 - 📋 Plugin system for extensions
 
 ### Advanced AI Features 📋
@@ -259,8 +288,8 @@ This roadmap outlines the evolution of Mesh Bridge from inception to future rele
 ### Mobile Companion App 💡
 - 💡 Native mobile app (React Native)
 - 💡 Remote monitoring
-- 💡 Push notifications
-- 💡 Mobile-optimized UI
+- 🚧 Push notifications (via a webhook to Home Assistant or ntfy since v0.25.12)
+- ✅ Mobile-optimized UI (phone layout in the web dashboard, v0.25.12)
 - 💡 Offline mode support
 
 ### Cloud Integration 💡
@@ -331,10 +360,11 @@ This roadmap outlines the evolution of Mesh Bridge from inception to future rele
 - **v1.0.0**: Stable release (TBD - feature complete)
 
 ### Target Milestones
-- **Q1 2025**: v0.26.0 - Complete module configuration
-- **Q2 2025**: v0.27.0 - Advanced features and automation
-- **Q3 2025**: v0.30.0 - Beta release with stability improvements
-- **Q4 2025**: v1.0.0 - Production stable release
+No dates are set; the order is:
+- **v0.26.0** - Complete module configuration
+- **v0.27.0** - Advanced features and automation
+- **v0.30.0** - Beta release with stability improvements
+- **v1.0.0** - Production stable release
 
 ---
 
@@ -389,8 +419,8 @@ Special thanks to:
 
 ---
 
-**Last Updated**: November 2024
-**Current Version**: 0.25.11.2
+**Last Updated**: December 2026
+**Current Version**: 0.25.12 (Alpha 25.12)
 **Next Release**: 0.26.0 (Module Configuration)
 
 For the latest updates, check the [CHANGELOG](CHANGELOG.md).

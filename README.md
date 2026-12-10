@@ -1,650 +1,395 @@
 # Mesh Bridge - Meshtastic Relay Station
 
-A powerful **web-based communication gateway** for Meshtastic radios. Features message bridging (2+ radios), AI assistant, email/Discord notifications, interactive commands, and real-time monitoring. Built with React, TypeScript, and Node.js with official Meshtastic libraries.
+A **web-based communication gateway** for Meshtastic radios: message bridging between 2+ radios, direct messages, an AI assistant, email/Discord/MQTT integrations, phone alerts, interactive `#commands`, a topology view and real-time monitoring. A Node.js bridge server talks to the radios with the official Meshtastic libraries and serves a React dashboard that works on a desktop and on a phone.
 
-**Meshtastic-Only Version** - Focused exclusively on Meshtastic protocol support for optimal performance and reliability.
+**Meshtastic-only** - focused on the Meshtastic protocol.
 
-**Works great with just ONE radio!** While designed for bridging multiple radios, the AI assistant, email/Discord notifications, and command system make it incredibly useful even with a single device.
+**Works great with just ONE radio!** Bridging needs two, but the AI assistant, commands, notifications, alerts and monitoring are useful with a single device.
 
 ![License](https://img.shields.io/badge/license-Dual%20(Non--Commercial%2FCommercial)-blue.svg)
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)
-![Version](https://img.shields.io/badge/version-Alpha%2025.11.2-orange.svg)
+![Version](https://img.shields.io/badge/version-Alpha%2025.12-orange.svg)
 ![Type](https://img.shields.io/badge/type-Web%20App-blue.svg)
 
 ## Screenshots
 
-> **Note:** Add your own screenshots to showcase the application! Suggested screenshots to include:
+All screenshots use made-up demo data. Phone shots are 390 px wide (iPhone 14); desktop shots are 1440 px.
 
-### Dashboard
-![Dashboard](docs/screenshots/dashboard.png)
-*Real-time monitoring of connected radios, message traffic, and system statistics*
+| Dashboard | Messages (direct messages and replies) |
+|---|---|
+| ![Dashboard](docs/screenshots/desktop-dashboard.png) | ![Messages](docs/screenshots/desktop-messages.png) |
+| **Topology** | **Map** |
+| ![Topology](docs/screenshots/desktop-topology.png) | ![Map](docs/screenshots/desktop-map.png) |
+| **Node database** | **Network health** |
+| ![Nodes](docs/screenshots/desktop-nodes.png) | ![Network Health](docs/screenshots/desktop-network-health.png) |
+| **Phone alerts (webhook)** | **AI assistant (Ollama)** |
+| ![Phone Alerts](docs/screenshots/desktop-alerts.png) | ![AI Settings](docs/screenshots/desktop-ai-settings.png) |
+| **Emergency response** | **TAK tactical view** |
+| ![Emergency Response](docs/screenshots/desktop-emergency.png) | ![Tactical View](docs/screenshots/desktop-tactical.png) |
 
-### Message Monitor
-![Messages](docs/screenshots/messages.png)
-*Live feed of all mesh messages with timestamps and signal quality*
+### On a phone
 
-### Network Health
-![Network Health](docs/screenshots/network-health.png)
-*Channel utilization, signal quality analysis, and network insights*
+| Home | Messages | Reply as a DM | Nodes | Topology | All views |
+|---|---|---|---|---|---|
+| <img src="docs/screenshots/phone-dashboard.png" width="140" alt="Phone dashboard"> | <img src="docs/screenshots/phone-messages.png" width="140" alt="Phone messages"> | <img src="docs/screenshots/phone-dm-reply.png" width="140" alt="Phone DM reply"> | <img src="docs/screenshots/phone-nodes.png" width="140" alt="Phone nodes"> | <img src="docs/screenshots/phone-topology.png" width="140" alt="Phone topology"> | <img src="docs/screenshots/phone-more.png" width="140" alt="Phone menu"> |
 
-### Emergency Response & Weather Alerts
-![Emergency Response](docs/screenshots/emergency.png)
-*SOS tracking, auto-response, and severe weather monitoring from NWS*
-
-### Interactive Map
-![Map View](docs/screenshots/map.png)
-*Visualize node locations and mesh network topology*
-
-### AI Assistant Configuration
-![AI Settings](docs/screenshots/ai-settings.png)
-*Configure local AI models with Ollama integration*
-
-### TAK Tactical View
-![Tactical View](docs/screenshots/tactical.png)
-*Team Awareness Kit style tactical display with breadcrumb trails*
+More in [docs/screenshots/](docs/screenshots/).
 
 ---
 
-## Version Alpha 25.11.2 🚀
+## What's new in Alpha 25.12
 
-**NEW Architecture:**
-- 🌐 **Web-Based GUI** - accessible from any modern browser
-- ⚡ **Node.js Bridge Server** - using official @meshtastic/core library
-- 🔌 **WebSocket Communication** - real-time updates between frontend and bridge
-- 📱 **PWA Support** - installable as a progressive web app
-- 🔄 **Auto Message Forwarding** - intelligent channel-aware bridging
-- ✨ **Smart Channel Matching** - handles different channel configurations across radios
-- 🛠️ **System Service Support** - runs as permanent service with auto-start on boot
-- 💾 **Persistent Configuration** - all settings saved automatically across restarts
+- 📱 **Phone layout** - below 1024 px the dashboard has a top bar, a bottom tab bar (Home, Messages, Nodes, Map, More), cards instead of tables, 44 px tap targets, iPhone safe areas, a message composer within thumb reach, and Add to Home Screen icons.
+- 💾 **Server-side node database and message history** - the bridge keeps nodes and messages on disk and sends them to every dashboard that connects, so a phone or a new browser opens with the full picture.
+- 💬 **Direct messages and replies** - send to one node or the whole channel, reply to a message as a DM, and message a node straight from the node list.
+- 🔌 **Radio auto-connect on the server only** - dashboards no longer scan for or connect radios; `BRIDGE_SERIAL_PORTS` limits which ports the server may open.
+- 🔔 **Phone alerts** - a DM to the bridge or a `#sos` call is POSTed to a webhook (Home Assistant, ntfy, Node-RED, …).
+- ⚡ **Faster first load** - views load on demand; the first load dropped from 314 KB to 87 KB gzipped.
+- 🕸️ **Topology view** - nodes by hop count, direct links coloured by SNR, and node-to-node links from Meshtastic Neighbor Info.
+- 🛠️ **One systemd unit** - every installer writes the same `mesh-bridge.service`, with Node by absolute path and a check that Node can load the native modules.
+
+Full list: [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 
-🎯 **Core Functionality**
-- 📡 Support for **1+ Meshtastic radios** (single radio gets AI, commands, notifications!)
-- 🔄 **Automatic bidirectional message forwarding** (2+ radios only, no manual route configuration needed)
-- 🔐 **Smart channel matching** - forwards messages based on PSK+name, not just index
+🎯 **Core**
+- 📡 **1+ Meshtastic radios** over USB serial (Bluetooth also supported)
+- 🔄 **Automatic bidirectional forwarding** between radios (2+ radios) on channels with the same PSK
 - 🛡️ Message deduplication and loop prevention
-- 🔌 Auto-detect USB-connected devices
-- ⚡ Real-time message forwarding and monitoring
-- 🔄 **Robust reconnection** - automatic cleanup and self-healing after radio reboots
-- 💾 **Stable radio IDs** - same radio always gets same ID on reconnect (no duplicates!)
+- 🔌 **Server-side auto-connect** of USB radios, optionally limited to an allowlist (`BRIDGE_SERIAL_PORTS`, stable `/dev/serial/by-id/` paths) plus a port exclusion list in the UI
+- 🔄 Self-healing reconnection and stable radio IDs
+- 🔋 Built for 24/7: bounded buffers (5000 console lines, 1000 messages), hourly dedup-cache cleanup, memory stats every 10 minutes
+- 🚫 Optional "disable features on the default public channel" switch
 
-⚙️ **Radio Configuration**
-- 📻 **Channel configuration via serial** - get/set channel settings for all 8 channels
-- 🔐 **Complete channel control** - name, PSK, role, uplink/downlink settings
-- 📡 **LoRa config display** - view radio parameters directly in UI
-- 🔁 **Bulk operations** - get all channels at once
-- 💾 **Persistent settings** - all configurations saved automatically
+💬 **Messaging**
+- Live message monitor with search (text, sender, radio) and filters (All, DMs, Forwarded, Duplicates)
+- **Send to the channel or to one node** (direct message, with delivery acknowledgement requested)
+- **Reply** to any received message as a DM; **message a node** from the node list or topology view
+- Message history kept by the server (last 1000 messages, 7 days) and shown to every dashboard
 
-📊 **Monitoring & Analytics**
-- Real-time dashboard with live statistics
-- Message traffic monitoring
-- Per-radio message counters (received, forwarded)
-- Connection status indicators
-- Message history with filtering
-- 📊 **Memory management** - automatic log rotation and cleanup
-- 🔋 **Long-running optimized** - perfect for 24/7 deployments
+📊 **Monitoring**
+- Dashboard with live statistics and message rate
+- **Node database** kept by the server (180 days): names, hardware, battery, SNR, telemetry, position
+- **Topology**: hops from the bridge, direct links by SNR, Neighbor Info links
+- Interactive map, TAK-style tactical view, RF site planner
+- Network health: channel utilisation, airtime, signal quality, environmental sensors
 
-⚙️ **Advanced Channel Handling**
-- **Cross-index forwarding** - handles radios with channels on different indices
-- **Private channel support** - forwards encrypted channels if configured on both bridge radios
-- **Multi-mesh bridging** - can bridge between different encrypted meshes
-- **Automatic PSK matching** - finds matching channels by encryption key and name
+⚙️ **Radio configuration**
+- Get/set all 8 channels over serial (name, PSK, role, uplink/downlink)
+- LoRa, device, position, power, network, display and Bluetooth settings
 
-🤖 **Interactive Command System**
-- **Bridge commands** - send commands like `#weather Seattle` or `#ping` from your radio
-- **16 built-in commands** - weather, status, uptime, radios, channels, stats, ai, email, discord, and more
-- **Rate limiting** - prevents command spam (max 10/min per user)
-- **No phone needed** - get info directly on radio screen
-- **Fully configurable** - enable/disable commands, change prefix, customize
+🤖 **Commands from the mesh** - `#ping`, `#weather`, `#ai` and more (see [Command reference](#command-reference)), rate-limited to 10/min per user
 
-🧠 **AI Assistant**
-- **Local AI queries** - ask questions via `#ai [question]` or `#ask [question]` from your radio
-- **Powered by Ollama** - runs locally on your hardware (Raspberry Pi 4+ supported)
-- **Mesh-optimized** - responses automatically shortened to fit Meshtastic message limits (~200 chars)
-- **Multiple models** - choose from ultra-fast 1B models to more capable 3B models
-- **Model management UI** - install, switch, and configure models directly from web interface
-- **Rate limited** - max 3 AI queries per minute per user to conserve resources
-- **No cloud required** - completely local, private, and works offline
+🧠 **AI assistant** - `#ai` / `#ask` answered by a local [Ollama](https://ollama.com) model, shortened to fit a Meshtastic message, 3 queries/min per user, no cloud
 
-📧 **Communication Notifications**
-- **Email notifications** - send emails from your radio via `#email [message]`
-- **Discord webhook (one-way)** - post to Discord channels via `#discord [message]`
-- **Discord bot (two-way)** - receive Discord messages and forward to mesh!
-- **Multi-channel notify** - send to both with `#notify [message]`
-- **SMTP support** - works with Gmail, Outlook, custom mail servers
-- **Web UI configuration** - configure and test from the interface
-- **Perfect for alerts** - notify yourself from remote locations
-- 💾 **Persistent settings** - all notification configs saved automatically
+📧 **Integrations** - email (SMTP), Discord webhook and two-way Discord bot, MQTT bridge, advertisement bot, NWS weather alerts
 
-🤖 **Discord Integration**
-- **Webhook Mode (One-Way)**:
-  - Send mesh messages TO Discord using `#discord` command
-  - Simple setup with webhook URL
-  - Perfect for notifications
+🔔 **Phone alerts** - one webhook URL for DMs to the bridge and SOS calls (JSON for Home Assistant and friends, or ntfy)
 
-- **Bot Mode (Two-Way)**:
-  - Receive Discord messages and forward TO mesh
-  - Send mesh messages TO Discord channel
-  - Full bidirectional communication
-  - Reacts with ✅/❌ to show send status
+🚨 **Emergency response** - SOS keyword tracking with auto-response, status tracking, SOS waypoints, NWS severe weather monitoring
 
-- Both can run simultaneously!
-
-🔧 **MQTT Integration**
-- **MQTT bridge** - publish mesh messages to MQTT broker
-- **Bidirectional** - receive MQTT messages and forward to mesh
-- **Topic configuration** - customizable topic prefix
-- **QoS support** - quality of service levels
-- **Retain messages** - optional message retention
-- 💾 **Persistent settings** - MQTT config saved automatically
-
-🚨 **Emergency Response System**
-- **SOS emergency tracking** - auto-detects emergency keywords (#sos, #emergency, #help, #911, mayday, etc.)
-- **Auto-response** - automatically sends help instructions and requests GPS location
-- **Status tracking** - manage emergencies through active, responding, and resolved states
-- **Critical info display** - shows GPS coordinates, battery level, signal strength (SNR)
-- **Emergency broadcasting** - broadcast emergencies to all nodes on the mesh
-- **Google Maps integration** - view emergency locations directly in maps
-- **NWS weather alerts** - fetch and auto-broadcast severe weather warnings from National Weather Service
-- **Weather monitoring** - monitor by state or GPS coordinates with configurable intervals
-- **Severity-based alerts** - color-coded alerts (Extreme, Severe, Moderate, Minor)
-- **Audio alerts** - plays sound when new emergencies or severe weather detected
-- **Safety protocols** - built-in emergency response documentation and procedures
-
-🎨 **Modern UI**
-- Clean, dark-themed interface
-- Responsive design with Tailwind CSS
-- Real-time updates via WebSocket
-- Intuitive navigation
-- Mobile-friendly PWA
-
-💾 **System Reliability**
-- **Memory management** - automatic log rotation (5000 console lines, 1000 messages)
-- **Age-based cleanup** - removes old dedup cache (1 hour retention)
-- **Memory stats reporting** - shows usage every 10 minutes
-- **Stable reconnection** - port-based radio IDs prevent duplicates
-- **Self-healing** - automatic cleanup of disconnected radios
-- **Perfect for 24/7** - optimized for long-running deployments
+🎨 **UI** - dark theme, real-time updates over WebSocket, works on desktop and phone, installable as a PWA (offline cache only over HTTPS)
 
 ---
 
-## 🚀 Quick Start
+## 🚀 Quick start
 
-### Prerequisites
+### Requirements
 
-- **Node.js 18+** (required for bridge server)
-- **Modern Browser**: Chrome, Firefox, Edge, Safari
-- **Meshtastic Device(s)**: 1+ radio connected via USB (2+ for message bridging)
-- **Git**: For cloning the repository
-- **Ollama** (optional): For AI assistant features
-- **SMTP Account** (optional): For email notifications
-- **Discord Webhook/Bot** (optional): For Discord integration
+- **Node.js 20 or newer** (22 recommended; the installer sets up Node 22 with nvm)
+- A modern browser (Chrome, Firefox, Edge, Safari, iOS Safari)
+- 1+ Meshtastic radio on USB (2+ for bridging); the service user must be in the `dialout` group
+- Optional: [Ollama](https://ollama.com) for `#ai`, an SMTP account, a Discord webhook/bot, an MQTT broker, Home Assistant or ntfy for phone alerts
 
-### Installation (Development Mode)
+### Development mode
 
 ```bash
-# Clone the repository
 git clone https://github.com/IceNet-01/Mesh-Bridge.git
 cd Mesh-Bridge
-
-# Install dependencies
 npm install
-
-# Start the application (both bridge server and web UI)
 npm run start
 ```
 
-**Development mode** starts two servers:
-- **Bridge Server**: http://localhost:8080 (WebSocket)
-- **Web UI (Vite)**: http://localhost:5173 (with hot-reload)
+This starts two servers:
+- **Bridge server** on port **8888** (HTTP + WebSocket)
+- **Vite dev UI** on http://localhost:5173 (hot reload; it connects to the bridge on 8888)
 
-Open your browser to **http://localhost:5173**
-
-### Run as System Service (Linux) - RECOMMENDED FOR PRODUCTION
-
-Install as a permanent service that starts on boot:
+### Run as a service (Linux, recommended)
 
 ```bash
-# Run the production installation script
+# Full install: Node 22 via nvm if needed, npm install, build, systemd service
 bash scripts/install.sh
+
+# Or, after npm install && npm run build, just the service:
+sudo ./install-service.sh            # same as: sudo npm run service:install
 ```
 
-The installation script will:
-- ✅ Install dependencies
-- ✅ Configure port (default: 8888, less commonly used to avoid conflicts)
-- ✅ Build production frontend
-- ✅ Create systemd service file
-- ✅ Enable auto-start on boot
-- ✅ Start the service immediately
-- ✅ Display service status and access URL
+Both write one unit, `/etc/systemd/system/mesh-bridge.service`, from [`deploy/mesh-bridge.service.in`](deploy/mesh-bridge.service.in) via [`scripts/write-service.sh`](scripts/write-service.sh):
+- runs the service user's Node **by absolute path** (never `npm run`, never "whatever node is on PATH")
+- refuses to install if that Node can't load the native modules in `node_modules` (fix: `npm rebuild`)
+- restarts on failure every 30 s and gives up after 5 failed starts in 10 minutes
+- `BRIDGE_PORT` (default 8888) and an optional `BRIDGE_SERIAL_PORTS` allowlist
 
-**Access the Interface:**
-- **Locally**: http://localhost:8888 (or your configured port)
-- **On LAN**: http://YOUR_LOCAL_IP:8888 (shown during startup)
-- **Example**: http://192.168.1.100:8888
-
-The server automatically binds to `0.0.0.0`, making it accessible from any device on your local network!
-
-**Service Management:**
 ```bash
-sudo systemctl start mesh-bridge      # Start service
-sudo systemctl stop mesh-bridge       # Stop service
-sudo systemctl restart mesh-bridge    # Restart service
-sudo systemctl status mesh-bridge     # Check status
-sudo journalctl -u mesh-bridge -f     # View live logs
+# Port and the radios the server may auto-connect (comma-separated by-id paths)
+sudo BRIDGE_PORT=8888 BRIDGE_SERIAL_PORTS=/dev/serial/by-id/usb-...-if00 ./install-service.sh
+
+# Show the unit without installing anything
+scripts/write-service.sh --print
+
+# Change the port or allowlist later
+sudo scripts/write-service.sh --port 9080 --serial-ports /dev/serial/by-id/usb-...-if00
+sudo systemctl restart mesh-bridge
 ```
 
-**Reconfigure Port:**
+**Service management:**
 ```bash
-bash scripts/configure-port.sh        # Change port and restart
+sudo systemctl status mesh-bridge
+sudo systemctl restart mesh-bridge
+sudo journalctl -u mesh-bridge -f
+sudo bash scripts/uninstall.sh       # remove the service
 ```
 
-**Uninstall Service:**
-```bash
-bash scripts/uninstall.sh
-```
+After a (re)start the dashboard can show **0/1 radios for up to about a minute** while the radio finishes its configuration; that is normal.
 
-Benefits:
-- ✅ Starts automatically on system boot
-- ✅ Auto-restarts if it crashes (10 second delay)
-- ✅ Radio connections persist even when browser is closed
-- ✅ Intelligent port conflict handling (automatically finds available port)
-- ✅ Default port 8888 avoids conflicts with common dev servers
-- ✅ Accessible on LAN for remote access
-- ✅ Security hardening (NoNewPrivileges, PrivateTmp)
-- ✅ All settings persist across restarts
-- ✅ Production-optimized build
+More detail: [DEPLOYMENT.md](DEPLOYMENT.md).
 
-### Production Build (Manual)
+### Manual production run
 
 ```bash
-# Build the frontend
 npm run build
-
-# Run in production mode (serves both on port 8080)
-npm run production
+npm run production                 # build + start, UI and WebSocket on port 8888
+# or: BRIDGE_PORT=8888 node bridge-server/index.mjs
 ```
+
+### Environment variables
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `BRIDGE_PORT` | `8888` | HTTP + WebSocket port. If it is taken the server tries 9080, 7080, 8765, … |
+| `BRIDGE_SERIAL_PORTS` | (unset) | Comma-separated serial ports (ideally `/dev/serial/by-id/...`) the server may open. Unset: every USB/ACM port that isn't excluded in the UI |
+| `AUTO_CONNECT` | `true` | `false` stops the server from auto-connecting radios (connect from Devices instead) |
+| `BRIDGE_DATA_DIR` | `bridge-server/data` | Where the node database and message history are saved |
+| `HTTPS_PROXY` | (unset) | Proxy for outgoing web requests (weather, updates) |
 
 ---
 
-## Network Access
+## Network access
 
-### LAN/Remote Access
+The server listens on all interfaces (`0.0.0.0`), so any device on your network can open `http://<server-ip>:8888`. The startup log lists the LAN URLs.
 
-**The bridge server automatically binds to `0.0.0.0`**, making it accessible from any device on your local network!
-
-**Access from other devices:**
-1. Find your server's local IP address (shown on bridge startup)
-2. Open browser on any device on the same network
-3. Navigate to `http://YOUR_SERVER_IP:8080`
-4. Full functionality works remotely!
-
-**Example:**
-```
-Bridge Server running on: 192.168.1.100
-Access from phone:        http://192.168.1.100:8080
-Access from tablet:       http://192.168.1.100:8080
-Access from laptop:       http://192.168.1.100:8080
-Access locally:           http://localhost:8080
-```
-
-**Security Considerations:**
-- The server is accessible to anyone on your LAN
-- For internet access, use a reverse proxy (nginx, Caddy) with authentication
-- Consider firewall rules if exposing to WAN
-- HTTPS recommended for remote access (use reverse proxy)
-
-**Finding Your IP Address:**
-```bash
-# Linux/macOS
-hostname -I | awk '{print $1}'
-
-# Or look for it in the bridge startup logs
-npm run bridge
-# Shows: 🌐 Access on LAN: http://192.168.1.100:8080 (eth0)
-```
+- The dashboard is **plain HTTP with no login**. Keep it on a trusted network or reach it over a VPN (WireGuard works well for a phone). For internet exposure put a reverse proxy with TLS and authentication in front of it.
+- **On a phone:** open the URL in Safari/Chrome and use *Add to Home Screen*. It opens full screen with its own icon and keeps the open view in the URL (`#/messages`). The offline cache (service worker) only works over HTTPS.
+- The dashboard reconnects on its own when the phone wakes up or the network comes back.
 
 ---
 
 ## Configuration
 
-### Discord Bot Setup (Two-Way)
+Everything is set in the dashboard and saved by the server to `bridge-server/bridge-config.json` (created on first save; it holds passwords and tokens, so keep it private).
 
-For bidirectional Discord ↔ Mesh communication:
+### AI assistant (`#ai` via Ollama)
 
-1. **Create Discord Bot**:
-   - Go to https://discord.com/developers/applications
-   - Create new application → Add Bot
-   - Enable **MESSAGE CONTENT INTENT** (required!)
-   - Copy bot token
+1. Install Ollama on the bridge machine (Integrations → **Ollama Installer**, or from https://ollama.com) and pull a small model, e.g. `ollama pull llama3.2:1b` (~700 MB; fine on a Raspberry Pi 4/5 or a mini PC).
+2. Integrations → **AI Assistant**: check that Ollama shows as running, pick the model, enable the assistant.
+3. From a radio: `#ai what is the boiling point of water at 8000 ft?` Answers are shortened to fit one Meshtastic message (~200 characters). Limit: 3 questions per minute per user. The bridge talks to Ollama at `http://localhost:11434`.
 
-2. **Invite Bot to Server**:
-   - OAuth2 → URL Generator
-   - Select: `bot` scope
-   - Permissions: Send Messages, Read Message History, Add Reactions
-   - Use generated URL to invite
+How it behaves on small machines:
+- **60-second timeout** per question (a cold model load on a small CPU alone can take ~15 s).
+- The model is **kept loaded for 24 hours** between questions (`keep_alive`; Ollama's own default is 5 minutes) and **warmed up** when the bridge starts, when the assistant is enabled and when the model is changed, so the first question doesn't pay the load time.
+- If Ollama isn't up yet when the bridge starts (e.g. right after a reboot), the assistant stays enabled: `#ai` answers once Ollama is running. A failed check no longer switches the assistant off in `bridge-config.json`.
+- The model choice is not saved yet: see [Known limitations](#known-limitations).
 
-3. **Get Channel ID**:
-   - Enable Developer Mode in Discord
-   - Right-click channel → Copy ID
+### Phone alerts (webhook)
 
-4. **Configure in UI**:
-   - Go to Communication Settings
-   - Enable Discord Bot
-   - Enter bot token and channel ID
-   - Save settings
+Integrations → **Phone Alerts**. The bridge POSTs an alert when:
+- someone sends one of the bridge's radios a **direct message** (bot commands like `#weather` are skipped), or
+- **`#sos`** appears in any text, or an SOS waypoint arrives (checked before any filtering, so it is never swallowed).
 
-5. **Restart bridge** - bot will connect automatically!
+At most one alert per sender and event every 15 seconds. "Send a test alert" checks the setup. The URL is kept on the bridge; the dashboard only shows its host.
 
-### Discord Webhook Setup (One-Way)
+**Home Assistant:**
+1. Install the Home Assistant Companion app on the phone and sign in.
+2. Create an automation with a **Webhook** trigger (keep "only accessible from the local network") and the action `notify.mobile_app_<your phone>` with title `{{ trigger.json.title }}` and message `{{ trigger.json.message }}`.
+3. In Phone Alerts: URL `http://<home-assistant>:8123/api/webhook/<webhook id>`, format **JSON**, Save, Send a test alert.
 
-For simple notifications from mesh TO Discord:
+**ntfy:** URL `http(s)://<ntfy server>/<topic>`, format **ntfy**, and subscribe to the topic in the ntfy app. SOS alerts are sent with priority *urgent*.
 
-1. In Discord: Server Settings → Integrations → Webhooks
-2. Create webhook, copy URL
-3. In bridge UI: Communication Settings → Discord Webhook
-4. Paste webhook URL, save
-5. Use `#discord [message]` from radio!
+JSON body fields: `event` (`direct_message`, `sos`, `test`), `title`, `message`, `from`, `fromName`, `to`, `channel`, `text`, `radio`, `time` (plus `latitude`/`longitude` for SOS waypoints).
 
-### Email Setup
+### Discord bot (two-way)
 
-1. Get SMTP credentials (Gmail app password recommended)
-2. In UI: Communication Settings → Email
-3. Enter SMTP host, port, username, password
-4. Test connection
-5. Use `#email [message]` from radio!
+1. https://discord.com/developers/applications → New Application → Bot; enable **MESSAGE CONTENT INTENT**; copy the token.
+2. OAuth2 → URL Generator → scope `bot`, permissions Send Messages, Read Message History, Add Reactions; invite the bot.
+3. Discord Developer Mode → right-click the channel → Copy ID.
+4. Integrations → **Email & Discord**: enable the bot, enter token and channel ID, save, restart the bridge.
 
-### MQTT Setup
+### Discord webhook (one-way)
 
-1. Have MQTT broker URL ready
-2. In UI: MQTT Settings
-3. Enter broker URL, credentials, topic prefix
-4. Test connection
-5. Messages automatically bridge!
+Discord: Server Settings → Integrations → Webhooks → copy the URL. Paste it in Integrations → Email & Discord, save, then use `#discord <message>` from a radio.
 
----
+### Email
 
-## How It Works
+Integrations → Email & Discord: SMTP host, port, user, password (for Gmail use an app password), from/to. Test, save, then use `#email <message>`.
 
-### Architecture
+### MQTT
 
-**Development Mode** (two servers):
-```
-┌─────────────────┐
-│   Web Browser   │ ← You interact here
-│  (localhost:5173)│    (Vite dev server with hot-reload)
-└────────┬────────┘
-         │ WebSocket
-         │
-┌────────▼────────┐
-│  Bridge Server  │ ← Node.js WebSocket server
-│ (localhost:8080)│    Persistent configuration
-└────────┬────────┘
-         │ Serial (USB)
-    ┌────┴────┐
-    │         │
-┌───▼──┐  ┌──▼───┐
-│Radio1│  │Radio2│ ← Meshtastic devices
-└──────┘  └──────┘
-```
+Integrations → MQTT: broker URL, credentials, topic prefix, QoS, retain. Test and save; messages are bridged automatically.
 
-**Production Mode / Service** (single server):
-```
-┌─────────────────┐
-│   Web Browser   │ ← You interact here
-│  (localhost:8080)│
-└────────┬────────┘
-         │ HTTP + WebSocket (same port!)
-┌────────▼────────┐
-│  Bridge Server  │ ← Serves static files + WebSocket
-│ (localhost:8080)│    All settings persist
-└────────┬────────┘
-         │ Serial (USB)
-    ┌────┴────┐
-    │         │
-┌───▼──┐  ┌──▼───┐
-│Radio1│  │Radio2│ ← Meshtastic devices
-└──────┘  └──────┘
-```
-
-### Message Flow
-
-**With 2+ Radios:**
-1. Radio 1 receives mesh message on Channel 0
-2. Bridge detects message, checks if it's from another bridge radio (loop prevention)
-3. Finds matching channel on Radio 2 (by PSK + name)
-4. Forwards message to Radio 2 Channel 0
-5. Radio 2 broadcasts to its mesh network
-6. Deduplication prevents the message from being forwarded back
-
-**With 1 Radio:**
-- All commands work (#ai, #weather, #email, #discord, etc.)
-- Discord bot can send messages to mesh
-- MQTT integration works
-- Perfect monitoring and control station!
-
----
-
-## Command Reference
-
-Send commands from your radio by starting messages with `#`:
-
-| Command | Description | Example |
-|---------|-------------|---------|
-| `#ping` | Check if bridge is alive | `#ping` |
-| `#help` | List available commands | `#help` |
-| `#status` | Bridge status and info | `#status` |
-| `#time` | Current date and time | `#time` |
-| `#uptime` | Bridge uptime | `#uptime` |
-| `#version` | Software version | `#version` |
-| `#weather [location]` | Get weather report | `#weather Seattle` |
-| `#radios` | List connected radios | `#radios` |
-| `#channels` | List configured channels | `#channels` |
-| `#stats` | Message statistics | `#stats` |
-| `#nodes` | List known nodes | `#nodes` |
-| `#ai [question]` | Ask AI assistant | `#ai What is Python?` |
-| `#ask [question]` | Ask AI assistant | `#ask Explain radio waves` |
-| `#email [message]` | Send email | `#email Alert: sensor triggered` |
-| `#discord [message]` | Send to Discord | `#discord Hello from mesh!` |
-| `#notify [message]` | Send to email AND Discord | `#notify Emergency alert` |
-
-**Rate Limits:**
-- Regular commands: 10 per minute per user
-- AI commands: 3 per minute per user
-
----
-
-## Important Notes
-
-### GPS Required for Accurate Time
-
-**Meshtastic radios require GPS for accurate timekeeping.** The bridge does NOT sync time over serial - this feature has been intentionally removed.
-
-- ✅ Radios with GPS will maintain accurate time
-- ✅ Time is used for message timestamps
-- ✅ Internal time tracking from GPS packets (passive)
-- ❌ No active time sync over serial
-- ❌ No warnings about time accuracy
-
-If your radio time is inaccurate, ensure GPS reception or use the Meshtastic mobile app.
-
-### Memory Management
-
-The bridge is optimized for 24/7 operation:
-- **Console buffer**: 5000 lines (auto-rotates)
-- **Message history**: 1000 messages (auto-rotates)
-- **Dedup cache**: 2000 message IDs with 1-hour retention
-- **Periodic cleanup**: Every 10 minutes
-- **Memory stats**: Logged every 10 minutes
-
-This prevents unbounded memory growth on long-running deployments.
-
-### Reconnection Handling
-
-The bridge now has robust reconnection:
-- **Stable radio IDs**: Based on port path (not timestamp)
-- **No duplicates**: Same radio always gets same ID
-- **Auto-cleanup**: Disconnected radios removed automatically
-- **Event-driven**: Listens for natural disconnection events
-- **Self-healing**: System recovers gracefully from errors
-
-USB cable unplugs, radio reboots, and port errors are handled gracefully!
-
----
-
-## Configuration Files
-
-### Bridge Configuration
-All settings are automatically saved to `bridge-server/bridge-config.json`:
+### Configuration file example
 
 ```json
 {
   "aiEnabled": true,
-  "email": {
-    "enabled": true,
-    "host": "smtp.gmail.com",
-    "port": 587,
-    "secure": false,
-    "user": "your-email@gmail.com",
-    "password": "your-app-password",
-    "from": "bridge@example.com",
-    "to": "recipient@example.com",
-    "subjectPrefix": "[Meshtastic]"
-  },
-  "discord": {
-    "enabled": true,
-    "webhook": "https://discord.com/api/webhooks/...",
-    "username": "Meshtastic Bridge",
-    "avatarUrl": "",
-    "botEnabled": true,
-    "botToken": "your-bot-token",
-    "channelId": "your-channel-id"
-  },
-  "mqtt": {
-    "enabled": true,
-    "brokerUrl": "mqtt://broker.hivemq.com:1883",
-    "username": "",
-    "password": "",
-    "topicPrefix": "meshtastic",
-    "qos": 0,
-    "retain": false
-  }
+  "email": { "enabled": false, "host": "smtp.example.com", "port": 587, "user": "…", "password": "…" },
+  "discord": { "enabled": false, "webhook": "…", "botEnabled": false, "botToken": "…", "channelId": "…" },
+  "mqtt": { "enabled": false, "brokerUrl": "mqtt://broker.example.com:1883", "topicPrefix": "meshtastic" },
+  "alertWebhook": { "enabled": true, "url": "http://homeassistant.local:8123/api/webhook/…", "format": "json",
+                    "onDirectMessage": true, "onSos": true, "includeText": true },
+  "excludedPorts": ["/dev/serial/by-id/usb-...-if00"],
+  "disablePublicChannel": true
 }
 ```
 
-**This file is created automatically** when you save settings in the UI. No manual editing required!
+The node database and message history are separate: `bridge-server/data/nodes.json` and `messages.json` (or `BRIDGE_DATA_DIR`).
 
 ---
 
+## How it works
+
+```
+ Phone / desktop browser
+   │  HTTP + WebSocket, port 8888 (plain HTTP, no login)
+   ▼
+ Bridge server (Node.js, bridge-server/index.mjs)
+   ├─ serves the built dashboard (dist/)
+   ├─ node database + message history  → bridge-server/data/
+   ├─ commands, AI (Ollama), email, Discord, MQTT, phone alerts
+   └─ auto-connects radios (BRIDGE_SERIAL_PORTS, excluded ports)
+   │  USB serial (or Bluetooth)
+   ▼
+ Meshtastic radio(s)
+```
+
+In development the dashboard comes from Vite on port 5173 and connects to the bridge on 8888.
+
+### Message flow
+
+**With 2+ radios:** radio 1 receives a message → the bridge checks it isn't from one of its own radios (loop prevention) → finds the channel with the same PSK on radio 2 → forwards it → deduplication stops it coming back.
+
+**With 1 radio:** commands, AI, notifications, alerts, Discord/MQTT and monitoring all work.
+
+---
+
+## Command reference
+
+Send these from a radio; messages starting with `#` are commands.
+
+| Command | Description | Example |
+|---------|-------------|---------|
+| `#ping` | Check the bridge is alive | `#ping` |
+| `#help` | List commands | `#help` |
+| `#status` | Bridge status | `#status` |
+| `#time` | Current date and time | `#time` |
+| `#uptime` | Bridge uptime | `#uptime` |
+| `#version` | Software version | `#version` |
+| `#weather [location]` | Weather report | `#weather Seattle` |
+| `#forecast [location]` | Forecast | `#forecast Seattle` |
+| `#alerts` / `#nws` | NWS weather alerts | `#alerts` |
+| `#radios` | Connected radios | `#radios` |
+| `#channels` | Configured channels | `#channels` |
+| `#stats` | Message statistics | `#stats` |
+| `#nodes` | Known nodes | `#nodes` |
+| `#ai [question]` / `#ask [question]` | Ask the AI assistant | `#ai What is Python?` |
+| `#email [message]` | Send an email | `#email Sensor triggered` |
+| `#discord [message]` | Post to Discord | `#discord Hello from the mesh` |
+| `#notify [message]` | Email and Discord | `#notify Gate open` |
+
+Rate limits: 10 commands per minute per user; 3 AI questions per minute per user. `#sos` is not a command: it triggers emergency handling and phone alerts.
+
+---
+
+## Known limitations
+
+- **Right after a bridge restart** (up to about a minute, until the radio finishes connecting), commands sent from the mesh get no reply: the bridge logs `Device not connected`. The dashboard shows 0/1 radios during that time. Send the command again once the radio is connected.
+- **The AI model picked in the dashboard is not saved**: after a restart the bridge goes back to `llama3.2:1b`. Only the on/off switch (`aiEnabled`) is stored in `bridge-config.json`.
+- The dashboard is plain HTTP with no login (by design, for a trusted LAN/VPN); the PWA offline cache needs HTTPS.
+- Node-to-node links in Topology need the Meshtastic Neighbor Info module on those nodes (off by default).
+
 ## Troubleshooting
 
-### Radios Not Connecting
+### Radios not connecting
+1. `ls -l /dev/serial/by-id/` - is the radio there?
+2. The service user needs the `dialout` group: `sudo usermod -a -G dialout $USER`, then log in again.
+3. If `BRIDGE_SERIAL_PORTS` is set, only those ports are opened; check the path.
+4. Only one program can hold a serial port: stop the Meshtastic CLI or other tools first.
+5. `journalctl -u mesh-bridge -n 100 --no-pager` - a working radio logs `configured: <name> (!<node id>)`.
 
-1. **Check USB connection**: `ls /dev/tty*`
-2. **Permissions**: Add user to `dialout` group (Linux)
-   ```bash
-   sudo usermod -a -G dialout $USER
-   ```
-3. **Restart after group change**: `sudo reboot`
-4. **Check logs**: Look for connection errors in console
+### Dashboard shows 0/1 radios right after a restart
+Normal for up to about a minute while the radio finishes its configuration.
 
-### Port Lock Errors
+### "Cannot lock port"
+Another program holds the port, or (before Alpha 25.12) a dashboard tried to open a radio the server already had. Set `BRIDGE_SERIAL_PORTS` and update; dashboards no longer connect radios.
 
-If you see "Cannot lock port" errors:
-1. Make sure no other software is using the port
-2. Disconnect radio, wait 5 seconds, reconnect
-3. Restart bridge server
-4. The bridge now handles port locks gracefully!
+### Service won't start / restarts
+`systemctl status mesh-bridge` and `journalctl -u mesh-bridge -n 50`. A `NODE_MODULE_VERSION` error means `node_modules` was built for another Node: run `npm rebuild` with the unit's Node, then `sudo scripts/write-service.sh`. After 5 failed starts in 10 minutes systemd stops trying: fix the cause, then `sudo systemctl reset-failed mesh-bridge && sudo systemctl start mesh-bridge`.
 
-### Discord Bot Not Working
+### Phone alert test fails
+The bridge must reach the webhook host and port (firewalls/VLANs). Home Assistant webhooks marked "local only" accept requests from private addresses only.
 
-1. **Check token**: Make sure it's correct
-2. **Enable intents**: MESSAGE CONTENT INTENT must be enabled
-3. **Invite bot**: Make sure bot is in your server
-4. **Check channel ID**: Right-click channel → Copy ID
-5. **Restart bridge**: Bot connects on startup
-
-### Webhook "Invalid URL" Error
-
-This happens if you saved settings with the masked webhook URL. Fix:
-1. Edit `bridge-server/bridge-config.json`
-2. Replace `"webhook": "(configured)"` with your real webhook URL
-3. Restart bridge
+### Discord bot not working
+Check the token, MESSAGE CONTENT INTENT, that the bot is in your server, and the channel ID; restart the bridge.
 
 ---
 
 ## Development
 
-### Project Structure
+### Project structure
 
 ```
 Mesh-Bridge/
-├── bridge-server/          # Backend Node.js server
-│   ├── index.mjs          # Main server file
-│   ├── protocols/         # Radio protocol handlers
-│   └── bridge-config.json # Auto-generated config
-├── src/                   # Frontend React app
-│   └── renderer/
-│       ├── components/    # UI components
-│       ├── store/        # Zustand state management
-│       └── types.ts      # TypeScript types
-├── dist/                 # Production build output
-└── package.json          # Dependencies
+├── bridge-server/
+│   ├── index.mjs            # bridge server: radios, forwarding, commands, WebSocket API
+│   ├── store.mjs            # node database + message history (saved to data/)
+│   ├── alerts.mjs           # phone alert webhook
+│   ├── protocols/           # Meshtastic serial + Bluetooth handlers
+│   ├── data/                # created at runtime (gitignored)
+│   └── bridge-config.json   # created at runtime (gitignored, holds secrets)
+├── deploy/mesh-bridge.service.in   # systemd unit template
+├── scripts/                 # install.sh, write-service.sh, uninstall*.sh, ...
+├── src/renderer/            # React dashboard (components/, store/, lib/webSocketManager.ts)
+├── docs/screenshots/        # README images (made-up data)
+└── dist/                    # production build (npm run build)
 ```
 
-### Building
+### Scripts
 
 ```bash
-npm run build              # Build frontend
-npm run production        # Run in production mode
-npm run start             # Dev mode (both servers)
-npm run bridge            # Bridge server only
-npm run dev               # Frontend only
+npm run start        # bridge server + Vite dev UI
+npm run bridge       # bridge server only
+npm run dev          # Vite dev UI only
+npm run build        # type check + production build into dist/
+npm run production   # build, then serve on 8888
+npx tsc --noEmit     # type check only
 ```
 
 ---
 
 ## Contributing
 
-Contributions welcome! Please:
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test thoroughly
-5. Submit pull request
-
----
+Contributions welcome: fork, create a feature branch, test (`npx tsc --noEmit`, `npm run build`), open a pull request against `Mesh-Bridge-Alpha-25.12.09`.
 
 ## License
 
-Dual License:
-- **Non-Commercial Use**: Free for personal, educational, and non-commercial use
-- **Commercial Use**: Requires commercial license
-
-See LICENSE file for details.
-
----
+Dual license: free for personal, educational and other non-commercial use; commercial use needs a commercial license. See [LICENSE](LICENSE).
 
 ## Credits
 
-Built with:
-- [@meshtastic/core](https://www.npmjs.com/package/@meshtastic/core) - Official Meshtastic library
-- [@meshtastic/transport-node-serial](https://www.npmjs.com/package/@meshtastic/transport-node-serial) - Serial transport
-- [React](https://react.dev/) - UI framework
-- [TypeScript](https://www.typescriptlang.org/) - Type safety
-- [Tailwind CSS](https://tailwindcss.com/) - Styling
-- [Zustand](https://github.com/pmndrs/zustand) - State management
-- [Ollama](https://ollama.ai/) - Local AI models
-- [discord.js](https://discord.js.org/) - Discord bot integration
-
----
+Built with [@meshtastic/core](https://www.npmjs.com/package/@meshtastic/core), [@meshtastic/transport-node-serial](https://www.npmjs.com/package/@meshtastic/transport-node-serial), [React](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/), [Zustand](https://github.com/pmndrs/zustand), [Leaflet](https://leafletjs.com/), [Recharts](https://recharts.org/), [Ollama](https://ollama.com/) and [discord.js](https://discord.js.org/).
 
 ## Support
 
-- 📧 Issues: https://github.com/IceNet-01/Mesh-Bridge/issues
-- 💬 Discussions: https://github.com/IceNet-01/Mesh-Bridge/discussions
+- Issues: https://github.com/IceNet-01/Mesh-Bridge/issues
+- Discussions: https://github.com/IceNet-01/Mesh-Bridge/discussions
 
----
-
-**Happy Meshing! 📡**
+**Happy meshing! 📡**
