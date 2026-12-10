@@ -14,6 +14,13 @@ type SortDirection = 'asc' | 'desc';
 function NodeList({ nodes, radios }: NodeListProps) {
   const deleteNode = useStore(state => state.deleteNode);
   const clearAllNodes = useStore(state => state.clearAllNodes);
+  const setComposeTarget = useStore(state => state.setComposeTarget);
+
+  // Open Messages with this node as the direct-message recipient
+  const messageNode = (node: MeshNode) => {
+    setComposeTarget(node.num);
+    window.location.hash = '/messages';
+  };
 
   const [searchTerm, setSearchTerm] = useState('');
   const [sortField, setSortField] = useState<SortField>('lastHeard');
@@ -230,7 +237,7 @@ function NodeList({ nodes, radios }: NodeListProps) {
           <li className="card p-8 text-center text-slate-400">No nodes to display</li>
         ) : (
           filteredAndSortedNodes.map((node) => (
-            <li key={node.nodeId}>
+            <li key={node.nodeId} className="relative">
               <button
                 onClick={() => setSelectedNode(node)}
                 className="card p-3 w-full text-left active:bg-slate-800 transition-colors"
@@ -250,7 +257,7 @@ function NodeList({ nodes, radios }: NodeListProps) {
                   </span>
                   <span className="flex-shrink-0 text-xs text-slate-400">{formatTimeAgo(node.lastHeard)}</span>
                 </div>
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400 pl-12">
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400 pl-12 pr-12">
                   {node.batteryLevel != null && (
                     <span className={
                       node.batteryLevel > 50 ? 'text-green-400' : node.batteryLevel > 20 ? 'text-orange-400' : 'text-red-400'
@@ -264,6 +271,17 @@ function NodeList({ nodes, radios }: NodeListProps) {
                   {node.channelUtilization !== undefined && <span>Ch util {node.channelUtilization.toFixed(1)}%</span>}
                 </div>
               </button>
+              {!isRadio(node.nodeId) && typeof node.num === 'number' && (
+                <button
+                  onClick={() => messageNode(node)}
+                  className="absolute right-1.5 bottom-1.5 w-11 h-11 flex items-center justify-center rounded-lg text-primary-300 active:bg-slate-700"
+                  aria-label={`Send a direct message to ${node.longName}`}
+                >
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                  </svg>
+                </button>
+              )}
             </li>
           ))
         )}
@@ -454,7 +472,19 @@ function NodeList({ nodes, radios }: NodeListProps) {
                       <td className="px-4 py-3 text-sm text-slate-400 font-mono text-xs">
                         {node.fromRadio || '-'}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {!nodeIsRadio && typeof node.num === 'number' && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              messageNode(node);
+                            }}
+                            className="mr-3 text-primary-300 hover:text-primary-200 transition-colors text-sm"
+                            title="Send a direct message"
+                          >
+                            💬
+                          </button>
+                        )}
                         <button
                           onClick={(e) => {
                             e.stopPropagation();

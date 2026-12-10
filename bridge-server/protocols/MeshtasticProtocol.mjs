@@ -938,20 +938,21 @@ export class MeshtasticProtocol extends BaseProtocol {
         hasPSK: !!(channelConfig.settings?.psk || channelConfig.psk) && (channelConfig.settings?.psk || channelConfig.psk).length > 0
       });
 
-      const { wantAck = false } = options;
+      const { wantAck = false, destination } = options;
+      // A node number sends a direct message; otherwise broadcast on the channel
+      const to = typeof destination === 'number' && destination > 0 ? destination : 'broadcast';
 
-      console.log(`[Meshtastic] Sending text: "${text}" on channel ${channel} (broadcast)`);
+      console.log(`[Meshtastic] Sending text: "${text}" on channel ${channel} (${to === 'broadcast' ? 'broadcast' : 'direct to ' + this.normalizeNodeId(to)})`);
       console.log(`[Meshtastic] Send parameters:`, {
         text,
-        destination: 'broadcast',
+        destination: to,
         wantAck,
         channel
       });
 
       // Send using the device
       // sendText(text, destination, wantAck, channel)
-      // Use "broadcast" as destination to broadcast on the specified channel
-      const result = await this.device.sendText(text, "broadcast", wantAck, channel);
+      const result = await this.device.sendText(text, to, wantAck, channel);
 
       console.log(`[Meshtastic] sendText result:`, result);
 

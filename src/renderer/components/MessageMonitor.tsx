@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { Message, MeshNode, Radio } from '../types';
 import { useStore } from '../store/useStore';
@@ -15,9 +15,28 @@ function messageText(msg: Message): string {
   return msg.payload?.text || msg.text || (msg.payload?.raw ? `[Binary: ${msg.payload.raw.length} bytes]` : '');
 }
 
+/** True for the broadcast address in any of the forms the server uses */
+function isBroadcast(to: number | string | undefined | null): boolean {
+  return to === undefined || to === null || to === 0xffffffff || to === 'broadcast' || to === '^all' || to === '!ffffffff';
+}
+
+/** A node id as the server sends it (number or "!a1b2c3d4") as a node number */
+function toNodeNum(id: number | string): number | null {
+  if (typeof id === 'number') return id > 0 && id !== 0xffffffff ? id : null;
+  if (typeof id === 'string' && id.startsWith('!')) {
+    const n = parseInt(id.slice(1), 16);
+    return Number.isInteger(n) && n > 0 && n !== 0xffffffff ? n : null;
+  }
+  const n = parseInt(id, 10);
+  return Number.isInteger(n) && n > 0 && n !== 0xffffffff ? n : null;
+}
+
 function StatusBadges({ msg }: { msg: Message }) {
   return (
     <>
+      {!isBroadcast(msg.to) && (
+        <span className="badge bg-purple-900/50 text-purple-300 border border-purple-700/50">DM</span>
+      )}
       {msg.sent && <span className="badge-primary">Sent</span>}
       {msg.forwarded && <span className="badge-success">Forwarded</span>}
       {msg.duplicate && <span className="badge-warning">Duplicate</span>}
@@ -29,8 +48,10 @@ function StatusBadges({ msg }: { msg: Message }) {
 function MessageMonitor({ messages, radios }: MessageMonitorProps) {
   const sendMessage = useStore((state) => state.sendMessage);
   const nodes = useStore((state) => state.nodes);
+  const composeTarget = useStore((state) => state.composeTarget);
+  const setComposeTarget = useStore((state) => state.setComposeTarget);
 
-  const [filter, setFilter] = useState<'all' | 'forwarded' | 'duplicate'>('all');
+  const [filter, setFilter] = useState<'all' | 'dm' | 'forwarded' | 'duplicate'>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
   // Send message form state
@@ -42,12 +63,50 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
   const [sendSuccess, setSendSuccess] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
+  // Direct-message recipient (node number); null = broadcast on the channel
+  const [recipient, setRecipient] = useState<number | null>(null);
+  const mobileInputRef = useRef<HTMLInputElement>(null);
+  const desktopInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setFooterSlot(document.getElementById('mobile-footer'));
   }, []);
 
+  const focusComposer = () => {
+    setTimeout(() => {
+      const mobile = mobileInputRef.current;
+      (mobile && mobile.offsetParent !== null ? mobile : desktopInputRef.current)?.focus();
+    }, 50);
+  };
+
+  // "Message" on a node (Nodes view) opens this view with that node as the recipient
+  useEffect(() => {
+    if (composeTarget !== null) {
+      setRecipient(composeTarget);
+      setComposeTarget(null);
+      focusComposer();
+    }
+  }, [composeTarget, setComposeTarget]);
+
   const connectedRadios = radios.filter((r) => r.status === 'connected');
+
+  // Our own radios' node numbers: no "Reply" to ourselves, not offered as recipients
+  const ownNodeNums = useMemo(() => {
+    const set = new Set<number>();
+    for (const r of radios) {
+      const n = r.nodeInfo?.nodeId ? toNodeNum(r.nodeInfo.nodeId) : null;
+      if (n) set.add(n);
+    }
+    return set;
+  }, [radios]);
+
+  const recipientOptions = useMemo(
+    () =>
+      nodes
+        .filter((n) => typeof n.num === 'number' && !ownNodeNums.has(n.num))
+        .sort((a, b) => new Date(b.lastHeard).getTime() - new Date(a.lastHeard).getTime()),
+    [nodes, ownNodeNums]
+  );
 
   // Node lookup by number and by !id, so senders show their names instead of raw numbers
   const nodeLookup = useMemo(() => {
@@ -88,12 +147,15 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
     setSendSuccess(false);
 
     try {
-      if (selectedRadio === 'all') {
-        // Send from all connected radios
+      const destination = recipient ?? undefined;
+      if (selectedRadio === 'all' && destination === undefined) {
+        // Broadcast from all connected radios
         await Promise.all(connectedRadios.map((radio) => sendMessage(radio.id, messageText_, channel)));
       } else {
-        // Send from specific radio
-        await sendMessage(selectedRadio, messageText_, channel);
+        // A specific radio; a direct message goes out once (first connected radio unless one is picked)
+        const radioId = selectedRadio === 'all' ? connectedRadios[0]?.id : selectedRadio;
+        if (!radioId) throw new Error('No radios connected');
+        await sendMessage(radioId, messageText_, channel, destination);
       }
 
       setSendSuccess(true);
@@ -113,7 +175,21 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
     return radio ? radio.name : radioId;
   };
 
+  const canReply = (msg: Message) => {
+    const n = toNodeNum(msg.from);
+    return !msg.sent && n !== null && !ownNodeNums.has(n);
+  };
+
+  const replyTo = (msg: Message) => {
+    const n = toNodeNum(msg.from);
+    if (n === null) return;
+    setRecipient(n);
+    setChannel(msg.channel ?? 0);
+    focusComposer();
+  };
+
   const filteredMessages = messages.filter((msg) => {
+    if (filter === 'dm' && isBroadcast(msg.to)) return false;
     if (filter === 'forwarded' && !msg.forwarded) return false;
     if (filter === 'duplicate' && !msg.duplicate) return false;
 
@@ -152,6 +228,28 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
     </select>
   );
 
+  const recipientName = recipient !== null ? nodeName(recipient) || formatNodeId(recipient) : null;
+
+  const recipientSelect = (
+    <select
+      value={recipient ?? ''}
+      onChange={(e) => setRecipient(e.target.value ? parseInt(e.target.value, 10) : null)}
+      className="input w-full"
+      disabled={sending}
+      aria-label="Recipient"
+    >
+      <option value="">Everyone (channel broadcast)</option>
+      {recipient !== null && !recipientOptions.some((n) => n.num === recipient) && (
+        <option value={recipient}>{recipientName}</option>
+      )}
+      {recipientOptions.map((n) => (
+        <option key={n.nodeId} value={n.num}>
+          {n.longName || n.shortName} ({n.nodeId})
+        </option>
+      ))}
+    </select>
+  );
+
   const channelSelect = (
     <select
       value={channel}
@@ -168,13 +266,14 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
     </select>
   );
 
-  const textInput = (className: string) => (
+  const textInput = (className: string, ref?: Ref<HTMLInputElement>) => (
     <input
+      ref={ref}
       type="text"
       value={messageText_}
       onChange={(e) => setMessageText(e.target.value)}
       onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && canSend && handleSendMessage()}
-      placeholder={noRadios ? 'No radio connected' : 'Message to the mesh…'}
+      placeholder={noRadios ? 'No radio connected' : recipientName ? `Direct message to ${recipientName}…` : 'Message to the mesh…'}
       className={className}
       disabled={sending || noRadios}
       maxLength={MAX_LENGTH}
@@ -221,6 +320,11 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
         <h3 className="text-lg font-semibold text-white mb-4">Send Message</h3>
 
         <div className="grid grid-cols-4 gap-4 mb-4">
+          <div className="col-span-2">
+            <label className="block text-sm font-medium text-slate-300 mb-2">To</label>
+            {recipientSelect}
+          </div>
+
           <div>
             <label className="block text-sm font-medium text-slate-300 mb-2">Radio</label>
             {radioSelect}
@@ -231,10 +335,10 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
             {channelSelect}
           </div>
 
-          <div className="col-span-2">
+          <div className="col-span-4">
             <label className="block text-sm font-medium text-slate-300 mb-2">Message</label>
             <div className="flex gap-2">
-              {textInput('input flex-1 min-w-0')}
+              {textInput('input flex-1 min-w-0', desktopInputRef)}
               <button onClick={handleSendMessage} disabled={!canSend} className="btn-primary px-6">
                 {sending ? 'Sending...' : 'Send'}
               </button>
@@ -254,7 +358,8 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
       <div className="flex flex-col md:flex-row md:flex-wrap md:items-center gap-2 md:gap-4">
         <div className="flex gap-2">
           {filterButton('all', 'All', messages.length)}
-          {filterButton('forwarded', 'Forwarded', messages.filter((m) => m.forwarded).length)}
+          {filterButton('dm', 'DMs', messages.filter((m) => !isBroadcast(m.to)).length)}
+          {filterButton('forwarded', 'Fwd', messages.filter((m) => m.forwarded).length)}
           {filterButton('duplicate', 'Dupes', messages.filter((m) => m.duplicate).length)}
         </div>
 
@@ -295,6 +400,15 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
                   <span>→ {nodeName(msg.to) || formatNodeId(msg.to)}</span>
                   <span className="truncate max-w-[45%]">via {getRadioName(msg.fromRadio)}</span>
                   {msg.snr != null && <span>SNR {msg.snr}</span>}
+                  {canReply(msg) && (
+                    <button
+                      onClick={() => replyTo(msg)}
+                      className="ml-auto -my-2 -mr-1 min-h-[44px] px-3 rounded-lg text-sm font-medium text-primary-300 active:bg-slate-700"
+                      aria-label={`Reply to ${name || formatNodeId(msg.from)} directly`}
+                    >
+                      ↩ Reply
+                    </button>
+                  )}
                 </div>
               </li>
             );
@@ -316,12 +430,13 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase">Channel</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase">Port</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase">Status</th>
+                <th className="px-4 py-3"><span className="sr-only">Reply</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-700/50">
               {filteredMessages.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-slate-400">
+                  <td colSpan={9} className="px-4 py-12 text-center text-slate-400">
                     No messages to display
                   </td>
                 </tr>
@@ -347,6 +462,17 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
                         <StatusBadges msg={msg} />
                       </div>
                     </td>
+                    <td className="px-4 py-3 text-right">
+                      {canReply(msg) && (
+                        <button
+                          onClick={() => replyTo(msg)}
+                          className="text-sm text-primary-300 hover:text-primary-200 whitespace-nowrap"
+                          title="Reply with a direct message"
+                        >
+                          ↩ Reply
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))
               )}
@@ -360,8 +486,22 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
       {footerSlot && createPortal(
       <div className="md:hidden px-3 pt-2 pb-2 bg-slate-950/95 backdrop-blur border-t border-slate-800 space-y-2">
         {statusMessages}
+        {recipient !== null && !showOptions && (
+          <div className="flex items-center gap-2 text-sm">
+            <span className="badge bg-purple-900/50 text-purple-300 border border-purple-700/50">DM</span>
+            <span className="flex-1 min-w-0 truncate text-slate-300">to {recipientName}</span>
+            <button
+              onClick={() => setRecipient(null)}
+              className="min-h-[44px] -my-2 px-3 text-slate-400 active:text-white"
+              aria-label="Back to channel broadcast"
+            >
+              ✕ Everyone
+            </button>
+          </div>
+        )}
         {showOptions && (
           <div className="grid grid-cols-2 gap-2">
+            <div className="col-span-2">{recipientSelect}</div>
             {radioSelect}
             {channelSelect}
           </div>
@@ -373,11 +513,11 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
               showOptions ? 'bg-slate-700 border-slate-500 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'
             }`}
             aria-expanded={showOptions}
-            aria-label="Radio and channel options"
+            aria-label="Recipient, radio and channel options"
           >
-            Ch {channel}
+            {recipient !== null ? 'DM' : `Ch ${channel}`}
           </button>
-          {textInput('input flex-1 min-w-0')}
+          {textInput('input flex-1 min-w-0', mobileInputRef)}
           <button onClick={handleSendMessage} disabled={!canSend} className="btn-primary flex-shrink-0 min-h-[44px] px-4">
             {sending ? '…' : 'Send'}
           </button>

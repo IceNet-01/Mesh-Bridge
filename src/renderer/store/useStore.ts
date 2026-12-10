@@ -55,7 +55,10 @@ interface AppStore {
   getRadioConfig: (radioId: string, configType: string) => Promise<void>;
   setRadioConfig: (radioId: string, configType: string, config: any) => Promise<void>;
   setRadioOwner: (radioId: string, owner: any) => Promise<void>;
-  sendMessage: (radioId: string, text: string, channel?: number) => Promise<void>;
+  sendMessage: (radioId: string, text: string, channel?: number, destination?: number | string) => Promise<void>;
+  // Node to preselect in the message composer (set by "Message" on a node, read by Messages)
+  composeTarget: number | null;
+  setComposeTarget: (nodeNum: number | null) => void;
   updateBridgeConfig: (config: Partial<BridgeConfig>) => void;
   clearLogs: () => void;
   deleteNode: (nodeId: string) => void;
@@ -458,9 +461,12 @@ export const useStore = create<AppStore>((set, get) => {
       await manager.setRadioOwner(radioId, owner);
     },
 
-    sendMessage: async (radioId: string, text: string, channel: number = 0) => {
-      await manager.sendText(radioId, text, channel);
+    sendMessage: async (radioId: string, text: string, channel: number = 0, destination?: number | string) => {
+      await manager.sendText(radioId, text, channel, destination);
     },
+
+    composeTarget: null,
+    setComposeTarget: (nodeNum: number | null) => set({ composeTarget: nodeNum }),
 
     updateBridgeConfig: (config: Partial<BridgeConfig>) => {
       manager.updateBridgeConfig(config);

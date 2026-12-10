@@ -1482,7 +1482,7 @@ class MeshtasticBridgeServer {
           break;
 
         case 'send-text':
-          await this.sendText(ws, message.radioId, message.text, message.channel);
+          await this.sendText(ws, message.radioId, message.text, message.channel, message.destination);
           break;
 
         case 'ping':
@@ -3932,8 +3932,27 @@ class MeshtasticBridgeServer {
   /**
    * Send text message via a radio (protocol-agnostic)
    */
-  async sendText(ws, radioId, text, channel = 0) {
+  /**
+   * Turn a destination from the dashboard into a Meshtastic node number.
+   * Accepts a number, "!a1b2c3d4" or a decimal string; anything else means broadcast.
+   */
+  parseDestination(destination) {
+    if (destination === undefined || destination === null || destination === '' || destination === 'broadcast') return null;
+    if (typeof destination === 'number' && Number.isInteger(destination) && destination > 0) {
+      return destination === 0xFFFFFFFF ? null : destination;
+    }
+    if (typeof destination === 'string') {
+      const n = destination.startsWith('!') ? parseInt(destination.slice(1), 16) : parseInt(destination, 10);
+      if (Number.isInteger(n) && n > 0 && n !== 0xFFFFFFFF) return n;
+    }
+    return null;
+  }
+
+  async sendText(ws, radioId, text, channel = 0, destination = null) {
     try {
+      // Direct message to one node, or broadcast on the channel
+      const toNode = this.parseDestination(destination);
+
       const radio = this.radios.get(radioId);
       if (!radio) {
         ws.send(JSON.stringify({
@@ -3946,7 +3965,8 @@ class MeshtasticBridgeServer {
       // Truncate text to fit within Meshtastic's byte limit
       const truncatedText = this.truncateForMeshtastic(text);
 
-      console.log(`📤 Sending text via ${radioId} (${radio.protocolType}): "${truncatedText}" on channel ${channel}`);
+      console.log(`📤 Sending text via ${radioId} (${radio.protocolType}): "${truncatedText}" on channel ${channel}` +
+        (toNode ? ` to !${toNode.toString(16).padStart(8, '0')} (direct message)` : ''));
 
       // Create a message record for the sent message IMMEDIATELY (before waiting for send to complete)
       const sentMessage = {
@@ -3955,7 +3975,7 @@ class MeshtasticBridgeServer {
         radioId: radioId,
         protocol: radio.protocolType,
         from: radio.nodeInfo?.nodeId || radioId,
-        to: 'broadcast',
+        to: toNode ?? 'broadcast',
         channel: channel,
         portnum: 1,
         text: truncatedText,
@@ -3977,7 +3997,8 @@ class MeshtasticBridgeServer {
 
       // Send using the protocol handler (fire and forget - don't wait for completion)
       // The Meshtastic library's sendText may hang waiting for ACK even with wantAck:false
-      radio.protocol.sendMessage(truncatedText, channel, { wantAck: false }).then(() => {
+      // Direct messages ask for an ACK (the radio retries until the node confirms)
+      radio.protocol.sendMessage(truncatedText, channel, { wantAck: !!toNode, destination: toNode ?? undefined }).then(() => {
         console.log(`✅ Text sent successfully on channel ${channel}`);
 
         // Increment sent message counter
