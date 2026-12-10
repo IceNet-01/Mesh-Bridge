@@ -2647,6 +2647,32 @@ class MeshtasticBridgeServer {
       const text = packet.text;
 
       if (text && typeof text === 'string' && text.length > 0) {
+        // Duplicate check FIRST: when two of the bridge's radios hear the same packet (same
+        // mesh, or overlapping meshes), handle it once. This used to run after command
+        // detection, so a command heard by both radios was answered twice.
+        if (packet.id && this.seenMessageIds.has(packet.id)) {
+          console.log(`🔁 Duplicate message ${packet.id} ignored (already processed)`);
+          // Notify clients about duplicate detection for statistics
+          this.broadcast({
+            type: 'message-duplicate',
+            messageId: packet.id
+          });
+          return;
+        }
+
+        if (packet.id) {
+          // Mark message as seen with timestamp for age-based cleanup
+          this.seenMessageIds.add(packet.id);
+          this.seenMessageTimestamps.set(packet.id, Date.now());
+
+          // Limit size of seen messages set to prevent memory leak
+          if (this.seenMessageIds.size > this.maxSeenMessages) {
+            const firstId = this.seenMessageIds.values().next().value;
+            this.seenMessageIds.delete(firstId);
+            this.seenMessageTimestamps.delete(firstId);
+          }
+        }
+
         // Phone alerts for DMs to the bridge and #sos (before any filtering below, so a
         // command or a public-channel block can't swallow an SOS)
         this.maybeAlertForMessage(radioId, packet, text);
@@ -2701,28 +2727,6 @@ class MeshtasticBridgeServer {
         if (isFromOurBridgeRadio) {
           console.log(`🔁 Message from our own bridge radio ${packet.from}, skipping forward to prevent loop`);
           // Still show in GUI but don't forward
-        }
-
-        // Check for duplicate message (both radios may receive the same broadcast)
-        if (this.seenMessageIds.has(packet.id)) {
-          console.log(`🔁 Duplicate message ${packet.id} ignored (already processed)`);
-          // Notify clients about duplicate detection for statistics
-          this.broadcast({
-            type: 'message-duplicate',
-            messageId: packet.id
-          });
-          return;
-        }
-
-        // Mark message as seen with timestamp for age-based cleanup
-        this.seenMessageIds.add(packet.id);
-        this.seenMessageTimestamps.set(packet.id, Date.now());
-
-        // Limit size of seen messages set to prevent memory leak
-        if (this.seenMessageIds.size > this.maxSeenMessages) {
-          const firstId = this.seenMessageIds.values().next().value;
-          this.seenMessageIds.delete(firstId);
-          this.seenMessageTimestamps.delete(firstId);
         }
 
         const message = {
