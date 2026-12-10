@@ -104,9 +104,12 @@ CHECKS
 
   Radio working:   journalctl -u mesh-bridge | grep "configured:"
                    -> configured: <long name> (!<node id>)
-  0/1 radios for up to ~1 minute after a restart is normal; mesh commands
-  sent in that window get no reply ("Device not connected").
-  AI model choice is not saved: it is llama3.2:1b again after a restart.
+  0/1 radios for a few seconds after a restart is normal.
+  Reply delivery:  "Command reply confirmed by the mesh" = a neighbour rebroadcast
+                   it; "not confirmed ... MAX_RETRANSMIT" = nobody did, even after
+                   the radio's 3 retries.
+  AI settings (aiModel, aiEndpoint, aiKeepAlive, aiTimeout) are saved in
+  bridge-config.json.
   Who holds a port: sudo fuser -v /dev/ttyACM0
   Store loaded:    log line "Mesh store: <n> node(s), <m> message(s) from <dir>"
   Alert sent:      log line "direct_message alert sent for !xxxxxxxx"

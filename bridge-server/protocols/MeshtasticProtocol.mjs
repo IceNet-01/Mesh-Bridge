@@ -10,6 +10,33 @@ import { MeshDevice } from '@meshtastic/core';
 import { create, toBinary } from '@bufbuild/protobuf';
 import * as Protobuf from '@meshtastic/protobufs';
 
+// Meshtastic Routing.Error codes, as the radio (or the @meshtastic/core send queue) reports them
+// for a packet the bridge sent. Used for log and error texts only.
+const ROUTING_ERRORS = {
+  1: ['NO_ROUTE', 'no route to the destination'],
+  2: ['GOT_NAK', 'the destination refused it'],
+  3: ['TIMEOUT', 'the radio sent no delivery confirmation within 60 s'],
+  4: ['NO_INTERFACE', 'the radio has no interface for it'],
+  5: ['MAX_RETRANSMIT', 'no node rebroadcast or acknowledged it, even after the radio\'s retries'],
+  6: ['NO_CHANNEL', 'the channel does not exist on the radio'],
+  7: ['TOO_LARGE', 'the message is too large'],
+  8: ['NO_RESPONSE', 'no response from the destination'],
+  9: ['DUTY_CYCLE_LIMIT', 'the radio hit its duty-cycle limit'],
+  32: ['BAD_REQUEST', 'bad request'],
+  33: ['NOT_AUTHORIZED', 'not authorized'],
+  34: ['PKI_FAILED', 'encryption for the destination failed'],
+  35: ['PKI_UNKNOWN_PUBKEY', 'the destination\'s public key is unknown'],
+  38: ['RATE_LIMIT_EXCEEDED', 'the radio\'s rate limit was exceeded'],
+};
+
+/** "MAX_RETRANSMIT (no node rebroadcast ...)" for a Routing.Error code */
+export function describeRoutingError(code) {
+  const known = ROUTING_ERRORS[code];
+  if (known) return `${known[0]} (${known[1]})`;
+  const name = Protobuf.Mesh?.Routing_Error?.[code];
+  return name ? String(name) : `error code ${code}`;
+}
+
 export class MeshtasticProtocol extends BaseProtocol {
   constructor(radioId, portPath, options = {}) {
     super(radioId, portPath, options);
@@ -195,10 +222,27 @@ export class MeshtasticProtocol extends BaseProtocol {
       // Subscribe to events BEFORE configuring
       this.setupEventHandlers();
 
-      // Configure the device (required for message flow)
+      // Configure the device (required for message flow).
+      // device.configure() only settles when its "wantConfig" request is acknowledged, and the
+      // radio never acknowledges it: @meshtastic/core gives up after its 60 s queue timeout. The
+      // radio has long finished by then (configCompleteId, usually within a second or two), so
+      // continue as soon as the device reports DeviceConfigured. Before, every connect took 60 s
+      // and commands arriving in that window failed with "Device not connected".
       console.log(`[Meshtastic] Configuring radio...`);
-      await this.device.configure();
-      console.log(`[Meshtastic] Radio configured successfully`);
+      const DEVICE_CONFIGURED = 7; // DeviceStatusEnum.DeviceConfigured in @meshtastic/core
+      let unsubscribeStatus = null;
+      const configured = new Promise((resolve) => {
+        unsubscribeStatus = this.device.events.onDeviceStatus.subscribe((status) => {
+          if (status === DEVICE_CONFIGURED) resolve('configured');
+        });
+      });
+      const configureRequest = this.device.configure();
+      configureRequest.catch(() => {}); // a late failure after DeviceConfigured is handled by the disconnect handlers
+      const configuredBy = await Promise.race([configured, configureRequest.then(() => 'timeout')]);
+      if (typeof unsubscribeStatus === 'function') unsubscribeStatus();
+      console.log(configuredBy === 'configured'
+        ? `[Meshtastic] Radio configured successfully`
+        : `[Meshtastic] Radio configured (no config-complete seen; continued after the library's 60 s timeout)`);
 
       // Set up heartbeat to keep serial connection alive (15 min timeout otherwise)
       this.device.setHeartbeatInterval(30000); // Send heartbeat every 30 seconds
@@ -1019,27 +1063,15 @@ export class MeshtasticProtocol extends BaseProtocol {
       if (error instanceof Error) {
         errorMsg = error.message;
       } else if (typeof error === 'number') {
-        // Direct error code
-        if (error === 3) {
-          errorMsg = 'Device not ready. Please wait for device configuration to complete.';
-        } else if (error === 2) {
-          errorMsg = 'Invalid channel. Please check channel number.';
-        } else if (error === 1) {
-          errorMsg = 'Message queue full. Please wait and try again.';
-        } else {
-          errorMsg = `Meshtastic error code: ${error}`;
-        }
+        // A Routing.Error code
+        errorMsg = `Not confirmed by the mesh: ${describeRoutingError(error)}`;
       } else if (typeof error === 'object' && error !== null) {
-        // Error object from Meshtastic library: { id: ..., error: 3 }
-        // Check error.error property first (most common format)
-        const errorCode = error.error || error.code || error.errorCode || error.status;
+        // From @meshtastic/core: { id, error: <Routing.Error code> } (the send queue rejects with
+        // TIMEOUT when the radio sends no routing response within 60 s)
+        const errorCode = error.error ?? error.code ?? error.errorCode ?? error.status;
 
-        if (errorCode === 3) {
-          errorMsg = 'Device not ready. Please wait for device configuration to complete.';
-        } else if (errorCode === 2) {
-          errorMsg = 'Invalid channel. Please check channel number.';
-        } else if (errorCode === 1) {
-          errorMsg = 'Message queue full. Please wait and try again.';
+        if (typeof errorCode === 'number') {
+          errorMsg = `Not confirmed by the mesh: ${describeRoutingError(errorCode)}`;
         } else {
           // Try to get a message from various properties
           const msg = error.message || error.msg || error.description;

@@ -2794,11 +2794,15 @@ class MeshtasticBridgeServer {
         const truncatedResponse = this.truncateForMeshtastic(response);
         console.log(`🤖 Sending response: ${truncatedResponse.substring(0, 100)}...`);
 
+        // wantAck on a channel broadcast: the radio retransmits (up to 3 times) until it hears a
+        // neighbour rebroadcast the reply (an "implicit ACK"), then confirms it. Without wantAck the
+        // radio sends once, confirms nothing, and one lost packet is a lost reply.
+        const sentAt = Date.now();
         try {
-          await radio.protocol.sendMessage(truncatedResponse, channel, { wantAck: false });
-          console.log(`🤖 [DEBUG] Message sent successfully`);
+          await radio.protocol.sendMessage(truncatedResponse, channel, { wantAck: true });
+          console.log(`✅ Command reply confirmed by the mesh after ${((Date.now() - sentAt) / 1000).toFixed(1)} s`);
         } catch (error) {
-          console.error(`❌ Failed to send command response:`, error);
+          console.error(`⚠️  Command reply not confirmed after ${((Date.now() - sentAt) / 1000).toFixed(1)} s: ${error?.message || error}`);
         }
       } else {
         console.log(`🤖 [DEBUG] No response to send (response was falsy)`);
@@ -3826,7 +3830,7 @@ class MeshtasticBridgeServer {
 
         const forwardPromises = otherRadios.map(async ([targetRadioId, radio]) => {
           try {
-            await radio.protocol.sendMessage(text, targetChannel, { wantAck: false });
+            await radio.protocol.sendMessage(text, targetChannel, { wantAck: true });
             console.log(`✅ Forwarded to ${targetRadioId} on channel ${targetChannel}`);
             return { radioId: targetRadioId, success: true };
           } catch (error) {
@@ -3905,7 +3909,7 @@ class MeshtasticBridgeServer {
               return { radioId: targetRadioId, success: false, reason: 'channel_not_found' };
             }
 
-            await radio.protocol.sendMessage(text, channel, { wantAck: false });
+            await radio.protocol.sendMessage(text, channel, { wantAck: true });
             console.log(`✅ Forwarded to ${targetRadioId} on channel ${channel} (index-based)`);
             return { radioId: targetRadioId, success: true, targetChannel: channel, mode: 'index' };
           }
@@ -3955,7 +3959,7 @@ class MeshtasticBridgeServer {
           }
 
           // Send message directly (if radio isn't ready, it will fail gracefully)
-          await targetProtocol.sendMessage(text, matchingChannelIndex, { wantAck: false });
+          await targetProtocol.sendMessage(text, matchingChannelIndex, { wantAck: true });
           const matchName = matchingChannel.settings?.name || matchingChannel.name || '';
           console.log(`✅ Forwarded broadcast to ${targetRadioId} on channel ${matchingChannelIndex} ("${matchName}")`);
           return { radioId: targetRadioId, success: true, targetChannel: matchingChannelIndex };
@@ -4110,7 +4114,8 @@ class MeshtasticBridgeServer {
       // Send using the protocol handler (fire and forget - don't wait for completion)
       // The Meshtastic library's sendText may hang waiting for ACK even with wantAck:false
       // Direct messages ask for an ACK (the radio retries until the node confirms)
-      radio.protocol.sendMessage(truncatedText, channel, { wantAck: !!toNode, destination: toNode ?? undefined }).then(() => {
+      // wantAck also on broadcasts: the radio retries until a neighbour rebroadcasts it, and confirms
+      radio.protocol.sendMessage(truncatedText, channel, { wantAck: true, destination: toNode ?? undefined }).then(() => {
         console.log(`✅ Text sent successfully on channel ${channel}`);
 
         // Increment sent message counter
@@ -5297,7 +5302,7 @@ class MeshtasticBridgeServer {
       // Send to all connected radios
       for (const [radioId, radio] of this.radios.entries()) {
         try {
-          await radio.protocol.sendMessage(text, channelIndex, { wantAck: false });
+          await radio.protocol.sendMessage(text, channelIndex, { wantAck: true });
           console.log(`✅ Forwarded MQTT message to ${radioId}`);
         } catch (error) {
           console.error(`❌ Failed to forward MQTT message to ${radioId}:`, error);
