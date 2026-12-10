@@ -170,6 +170,19 @@ export function CloseIcon({ className = "w-5 h-5" }: { className?: string }) {
   );
 }
 
+export function TopologyIcon({ className = "w-5 h-5" }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="2.5" strokeWidth={2} />
+      <circle cx="5" cy="5" r="2" strokeWidth={2} />
+      <circle cx="19" cy="6" r="2" strokeWidth={2} />
+      <circle cx="18" cy="19" r="2" strokeWidth={2} />
+      <circle cx="5" cy="18" r="2" strokeWidth={2} />
+      <path strokeLinecap="round" strokeWidth={2} d="M6.5 6.5l3.7 3.7M17.4 7.2l-3.6 3.3M16.6 17.6l-2.8-3.8M6.5 16.6l3.6-2.9" />
+    </svg>
+  );
+}
+
 // Icon map for dynamic lookup
 export const ICONS = {
   chart: ChartIcon,
@@ -189,6 +202,7 @@ export const ICONS = {
   siteplanner: SitePlannerIcon,
   tactical: TacticalIcon,
   networkhealth: NetworkHealthIcon,
+  topology: TopologyIcon,
   emergency: EmergencyIcon,
   weather: WeatherIcon,
 } as const;

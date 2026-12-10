@@ -133,6 +133,26 @@ export class MeshStore {
     return node;
   }
 
+  /**
+   * Record a node's Neighbor Info report: the nodes it hears directly, with SNR.
+   * `neighbors`: [{ num, snr }]. Returns the stored node.
+   */
+  setNeighbors(num, neighbors, radioId) {
+    if (typeof num !== 'number') return null;
+    const nodeId = '!' + num.toString(16).padStart(8, '0');
+    const existing = this.nodes.get(nodeId);
+    const node = existing ? { ...existing } : { nodeId, num, longName: 'Unknown', shortName: '????', hwModel: 'Unknown' };
+    node.neighbors = (neighbors || [])
+      .filter(n => typeof n.num === 'number')
+      .map(n => ({ nodeId: '!' + n.num.toString(16).padStart(8, '0'), snr: n.snr }));
+    node.neighborsUpdated = new Date().toISOString();
+    if (!existing) node.lastHeard = node.neighborsUpdated;
+    if (radioId && !node.fromRadio) node.fromRadio = radioId;
+    this.nodes.set(nodeId, node);
+    this.scheduleSave();
+    return node;
+  }
+
   getNode(nodeId) {
     return this.nodes.get(nodeId) || null;
   }

@@ -124,6 +124,9 @@ export interface MeshNode {
   humidity?: number;
   pressure?: number;
   fromRadio: string; // Which radio saw this node
+  hopsAway?: number; // hops between this node and our radio (0 = heard directly)
+  neighbors?: { nodeId: string; snr?: number }[]; // from the node's Neighbor Info reports
+  neighborsUpdated?: string;
 }
 
 export interface TelemetrySnapshot {

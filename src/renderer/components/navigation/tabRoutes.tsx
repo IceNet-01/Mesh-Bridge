@@ -11,6 +11,7 @@ const MapView = lazy(() => import('../MapView').then(m => ({ default: m.MapView 
 const TacticalView = lazy(() => import('../TacticalView'));
 const SitePlanner = lazy(() => import('../SitePlanner'));
 const NetworkHealth = lazy(() => import('../NetworkHealth'));
+const TopologyView = lazy(() => import('../TopologyView'));
 const EmergencyAndWeather = lazy(() => import('../EmergencyAndWeather'));
 const BridgeConfigurationConsolidated = lazy(() => import('../BridgeConfigurationConsolidated'));
 const Integrations = lazy(() => import('../Integrations'));
@@ -47,6 +48,9 @@ export const TAB_ROUTES: Record<Tab, TabRoute> = {
   },
   networkhealth: {
     component: NetworkHealth,
+  },
+  topology: {
+    component: TopologyView,
   },
   emergency: {
     component: EmergencyAndWeather,

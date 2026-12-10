@@ -2030,6 +2030,14 @@ class MeshtasticBridgeServer {
         this.handleRadioDisconnect(radioId);
       });
 
+      // Neighbor Info (topology): which nodes a node hears directly
+      protocolHandler.on('neighbor-info', ({ from, neighbors }) => {
+        const node = this.store.setNeighbors(from, neighbors, radioId);
+        if (node) {
+          this.broadcast({ type: 'node-info', radioId, node });
+        }
+      });
+
       // Handle emergency/SOS waypoints
       protocolHandler.on('emergency', async (emergencyData) => {
         console.log(`🚨 Emergency detected from node ${emergencyData.from}`);
