@@ -63,58 +63,24 @@ if [ ! -d "$INSTALL_DIR/dist" ]; then
     fi
 fi
 
-# Create service file with correct paths
-echo -e "${BLUE}[1/5]${NC} Creating service file..."
-SERVICE_FILE="/etc/systemd/system/mesh-bridge.service"
-
-cat > "$SERVICE_FILE" << EOF
-[Unit]
-Description=Mesh Bridge - Meshtastic Relay Station
-Documentation=https://github.com/IceNet-01/Mesh-Bridge
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-User=$ACTUAL_USER
-WorkingDirectory=$INSTALL_DIR
-Environment=NODE_ENV=production
-ExecStart=/usr/bin/npm run bridge
-Restart=on-failure
-RestartSec=10s
-StandardOutput=journal
-StandardError=journal
-
-# Security hardening
-NoNewPrivileges=true
-PrivateTmp=true
-
-# Resource limits
-LimitNOFILE=65536
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-echo -e "${GREEN}✓${NC} Service file created: $SERVICE_FILE"
-
-# Set proper permissions
-echo -e "${BLUE}[2/5]${NC} Setting permissions..."
-chmod 644 "$SERVICE_FILE"
-echo -e "${GREEN}✓${NC} Permissions set"
-
-# Reload systemd
-echo -e "${BLUE}[3/5]${NC} Reloading systemd daemon..."
-systemctl daemon-reload
-echo -e "${GREEN}✓${NC} Systemd daemon reloaded"
+# Create the service file from deploy/mesh-bridge.service.in.
+# write-service.sh runs the bridge with the user's Node by absolute path and checks that this
+# Node can load the native modules (the old unit ran "/usr/bin/npm run bridge", which picks
+# up whatever Node is on PATH and crash-looped when node_modules were built by another one).
+# Optional: BRIDGE_PORT=<port> and BRIDGE_SERIAL_PORTS=<by-id paths> in the environment.
+echo -e "${BLUE}[1/3]${NC} Writing service file..."
+bash "$INSTALL_DIR/scripts/write-service.sh" --user "$ACTUAL_USER" \
+    --port "${BRIDGE_PORT:-8888}" \
+    ${BRIDGE_SERIAL_PORTS:+--serial-ports "$BRIDGE_SERIAL_PORTS"}
+echo -e "${GREEN}✓${NC} Service file written: /etc/systemd/system/mesh-bridge.service"
 
 # Enable service
-echo -e "${BLUE}[4/5]${NC} Enabling service..."
+echo -e "${BLUE}[2/3]${NC} Enabling service..."
 systemctl enable mesh-bridge.service
 echo -e "${GREEN}✓${NC} Service enabled (will start on boot)"
 
 # Start service
-echo -e "${BLUE}[5/5]${NC} Starting service..."
+echo -e "${BLUE}[3/3]${NC} Starting service..."
 systemctl start mesh-bridge.service
 sleep 2
 echo -e "${GREEN}✓${NC} Service started"

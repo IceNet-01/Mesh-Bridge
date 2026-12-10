@@ -1,0 +1,39 @@
+# Mesh Bridge systemd unit (template).
+# Don't copy this file by hand: scripts/write-service.sh fills in the @...@ values and checks
+# that the Node it picks can load the native modules (serialport, Bluetooth).
+# Modelled on the unit that runs the IceNet tower bridge.
+
+[Unit]
+Description=Mesh Bridge - Meshtastic Relay Station
+Documentation=https://github.com/IceNet-01/Mesh-Bridge
+After=network-online.target
+Wants=network-online.target
+# Give up after 5 failed starts in 10 minutes instead of restarting forever
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=@USER@
+Group=@GROUP@
+SupplementaryGroups=dialout
+WorkingDirectory=@INSTALL_DIR@
+Environment=NODE_ENV=production
+Environment=BRIDGE_PORT=@PORT@
+# Only auto-connect these radios (comma-separated, stable /dev/serial/by-id/... paths).
+# Leave unset to auto-connect every USB/ACM serial port that isn't excluded in the UI.
+@SERIAL_PORTS_LINE@
+# Node by absolute path: the native modules in node_modules are built for this exact Node.
+# Never "npm run ..." or a bare "node": that picks up whatever Node is first on PATH.
+ExecStart=@NODE@ bridge-server/index.mjs
+Restart=on-failure
+RestartSec=30s
+Nice=5
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

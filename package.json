@@ -17,13 +17,13 @@
     "cleanup-ports": "bash scripts/cleanup-ports.sh 8080",
     "service:install": "bash scripts/install-service.sh",
     "service:uninstall": "bash scripts/uninstall-service.sh",
-    "service:start": "systemctl start meshtastic-bridge",
-    "service:stop": "systemctl stop meshtastic-bridge",
-    "service:restart": "systemctl restart meshtastic-bridge",
-    "service:status": "systemctl status meshtastic-bridge",
-    "service:logs": "journalctl -u meshtastic-bridge -f",
-    "service:enable": "systemctl enable meshtastic-bridge",
-    "service:disable": "systemctl disable meshtastic-bridge"
+    "service:start": "systemctl start mesh-bridge",
+    "service:stop": "systemctl stop mesh-bridge",
+    "service:restart": "systemctl restart mesh-bridge",
+    "service:status": "systemctl status mesh-bridge",
+    "service:logs": "journalctl -u mesh-bridge -f",
+    "service:enable": "systemctl enable mesh-bridge",
+    "service:disable": "systemctl disable mesh-bridge"
   },
   "dependencies": {
     "@abandonware/noble": "^1.9.2-26",

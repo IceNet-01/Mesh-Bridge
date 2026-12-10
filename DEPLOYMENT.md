@@ -78,11 +78,24 @@ The project includes systemd service scripts for automatic startup and managemen
 sudo npm run service:install
 ```
 
-This creates a systemd service that:
+This creates `/etc/systemd/system/mesh-bridge.service` (from `deploy/mesh-bridge.service.in`) that:
 - Starts automatically on boot
-- Restarts on failure
-- Runs as the current user
+- Restarts on failure, every 30 s, and gives up after 5 failed starts in 10 minutes
+- Runs as the current user, with that user's Node **by absolute path** (nvm's default if nvm is installed)
 - Logs to systemd journal
+
+Before writing the unit, `scripts/write-service.sh` checks that this Node is 20 or newer and
+can load the native modules in `node_modules`. If you later switch Node versions, run
+`npm rebuild` and `sudo scripts/write-service.sh` again. Options (as environment variables for
+the installer, or flags for the script):
+
+```bash
+# Port and an allowlist of radios to auto-connect (stable /dev/serial/by-id/ paths)
+sudo BRIDGE_PORT=8888 BRIDGE_SERIAL_PORTS=/dev/serial/by-id/usb-...-if00 ./install-service.sh
+
+# Just show the unit it would write
+scripts/write-service.sh --print
+```
 
 #### Service Management Commands
 
@@ -223,10 +236,10 @@ npm run production
 ### Service won't start
 ```bash
 # Check service status
-sudo systemctl status meshtastic-bridge
+sudo systemctl status mesh-bridge
 
 # View detailed logs
-sudo journalctl -u meshtastic-bridge -n 50
+sudo journalctl -u mesh-bridge -n 50
 
 # Check for port conflicts
 sudo lsof -i:8080

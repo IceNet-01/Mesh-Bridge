@@ -125,60 +125,15 @@ echo ""
 # Step 5: Create systemd service file
 echo -e "${BLUE}[5/8]${NC} Creating systemd service..."
 
-# Get the Node.js binary path
-NODE_PATH=$(which node)
-USER_NAME=$(whoami)
-USER_HOME=$(eval echo ~$USER_NAME)
-
-cat > "$PROJECT_DIR/mesh-bridge.service" << SERVICEEOF
-[Unit]
-Description=Meshtastic Bridge Server
-Documentation=https://github.com/IceNet-01/Mesh-Bridge
-After=network.target
-
-[Service]
-Type=simple
-User=${USER_NAME}
-WorkingDirectory=${PROJECT_DIR}
-Environment="NODE_ENV=production"
-Environment="PATH=${PATH}"
-ExecStart=${NODE_PATH} bridge-server/index.mjs
-Restart=on-failure
-RestartSec=10
-StandardOutput=journal
-StandardError=journal
-SyslogIdentifier=mesh-bridge
-
-# Security hardening
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=read-only
-ReadWritePaths=${PROJECT_DIR}
-ReadWritePaths=/run/user/$(id -u)
-
-# Allow access to serial devices
-SupplementaryGroups=dialout
-DeviceAllow=/dev/ttyACM0 rw
-DeviceAllow=/dev/ttyACM1 rw
-DeviceAllow=/dev/ttyACM2 rw
-DeviceAllow=/dev/ttyACM3 rw
-DeviceAllow=/dev/ttyUSB0 rw
-DeviceAllow=/dev/ttyUSB1 rw
-DeviceAllow=/dev/ttyUSB2 rw
-DeviceAllow=/dev/ttyUSB3 rw
-
-[Install]
-WantedBy=multi-user.target
-SERVICEEOF
-
+# The unit comes from deploy/mesh-bridge.service.in (via scripts/write-service.sh): it runs
+# this Node by absolute path and checks that it can load the native modules first.
+sudo bash "$PROJECT_DIR/scripts/write-service.sh" --user "$(whoami)" --node "$(command -v node)" \
+    --port "${BRIDGE_PORT:-8888}" ${BRIDGE_SERIAL_PORTS:+--serial-ports "$BRIDGE_SERIAL_PORTS"}
 echo -e "${GREEN}✓ Service file created${NC}"
 echo ""
 
 # Step 6: Install systemd service
 echo -e "${BLUE}[6/8]${NC} Installing systemd service..."
-sudo cp "$PROJECT_DIR/mesh-bridge.service" /etc/systemd/system/
-sudo systemctl daemon-reload
 echo -e "${GREEN}✓ Service installed${NC}"
 echo ""
 
