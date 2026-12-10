@@ -84,12 +84,12 @@ function RadioCard({ radio, onDisconnect, onReboot, onSyncTime, onGetChannel, on
   };
 
   return (
-    <div className={`card p-6 ${statusColors[radio.status]}`}>
-      <div className="flex items-start justify-between mb-4">
-        <div className="flex items-center gap-3">
-          <div className={`status-dot status-${radio.status}`} />
-          <div>
-            <div className="flex items-center gap-2">
+    <div className={`card p-4 sm:p-6 ${statusColors[radio.status]}`}>
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className={`status-dot status-${radio.status} flex-shrink-0`} />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-lg font-bold text-white">{radio.name}</h3>
               {radio.protocol && (
                 <span className={`text-xs px-2 py-0.5 rounded-full border ${protocolColors[radio.protocol]}`}>
@@ -97,19 +97,20 @@ function RadioCard({ radio, onDisconnect, onReboot, onSyncTime, onGetChannel, on
                 </span>
               )}
             </div>
-            <p className="text-sm text-slate-400">{radio.port}</p>
+            <p className="text-sm text-slate-400 break-all">{radio.port}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0">
           <span className={`badge badge-${radio.status === 'connected' ? 'success' : radio.status === 'error' ? 'error' : 'info'}`}>
             {statusLabels[radio.status]}
           </span>
           {radio.status === 'connected' && (
             <>
               <button
-                onClick={() => onReboot(radio.id)}
-                className="p-2 hover:bg-blue-500/20 rounded-lg transition-colors"
+                onClick={() => confirm(`Reboot ${radio.name}?`) && onReboot(radio.id)}
+                className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center hover:bg-blue-500/20 rounded-lg transition-colors"
                 title="Reboot Radio"
+                aria-label="Reboot radio"
               >
                 <svg className="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -117,17 +118,19 @@ function RadioCard({ radio, onDisconnect, onReboot, onSyncTime, onGetChannel, on
               </button>
               <button
                 onClick={() => onSyncTime(radio.id)}
-                className="p-2 hover:bg-green-500/20 rounded-lg transition-colors"
+                className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center hover:bg-green-500/20 rounded-lg transition-colors"
                 title="Sync Time"
+                aria-label="Sync radio time"
               >
                 <svg className="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
               </button>
               <button
-                onClick={() => onDisconnect(radio.id)}
-                className="p-2 hover:bg-red-500/20 rounded-lg transition-colors"
+                onClick={() => confirm(`Disconnect ${radio.name} from the bridge?`) && onDisconnect(radio.id)}
+                className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center hover:bg-red-500/20 rounded-lg transition-colors"
                 title="Disconnect"
+                aria-label="Disconnect radio"
               >
                 <svg className="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -193,7 +196,7 @@ function RadioCard({ radio, onDisconnect, onReboot, onSyncTime, onGetChannel, on
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         <MetricItem label="Received" value={radio.messagesReceived} color="green" />
         <MetricItem label="Sent" value={radio.messagesSent} color="blue" />
         <MetricItem label="Errors" value={radio.errors} color="red" />

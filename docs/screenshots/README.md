@@ -26,3 +26,9 @@ Place your application screenshots here with the following naming:
 - Compress images to reduce repository size
 - Show realistic data (blur sensitive information if needed)
 
+
+## Mobile (`mobile/`)
+
+Phone (390 px wide, iPhone 14 size) and desktop (1440 px) views of the mobile-friendly layout.
+They use made-up demo data fed through a mocked WebSocket, so no real node names or
+locations appear.

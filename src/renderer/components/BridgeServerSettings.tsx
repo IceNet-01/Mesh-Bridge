@@ -93,7 +93,7 @@ export function BridgeServerSettings({ onSave }: BridgeServerSettingsProps) {
       <Card>
         <button
           onClick={() => setShowAdvanced(!showAdvanced)}
-          className="w-full flex items-center justify-between text-left"
+          className="w-full min-h-[44px] flex items-center justify-between text-left"
         >
           <h3 className="text-lg font-semibold text-white">Advanced Network Information</h3>
           <svg

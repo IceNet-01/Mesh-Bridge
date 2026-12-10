@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useStore } from './store/useStore';
 import './utils/clearStorage'; // Load storage utilities in dev mode
 import { RadioIcon } from './components/icons';
@@ -7,9 +7,36 @@ import { NavButton } from './components/navigation/NavButton';
 import { getNavigationConfig } from './components/navigation/config';
 import { Tab } from './components/navigation/types';
 import { TAB_ROUTES } from './components/navigation/tabRoutes';
+import { MobileHeader, BottomTabBar, MoreSheet } from './components/navigation/MobileNav';
+
+// The open view is kept in the URL hash (#/messages), so a reload, the back button or a
+// home-screen bookmark returns to the same view
+function tabFromHash(): Tab {
+  const id = window.location.hash.replace(/^#\/?/, '');
+  return (id && id in TAB_ROUTES ? id : 'dashboard') as Tab;
+}
 
 function App() {
-  const [activeTab, setActiveTab] = useState<Tab>('dashboard');
+  const [activeTab, setActiveTabState] = useState<Tab>(tabFromHash);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const setActiveTab = useCallback((tab: Tab) => {
+    setMoreOpen(false);
+    setActiveTabState(tab);
+    if (tabFromHash() !== tab) window.location.hash = `/${tab}`;
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, []);
+
+  useEffect(() => {
+    const onHash = () => {
+      setMoreOpen(false);
+      setActiveTabState(tabFromHash());
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   // Zustand store
   const radios = useStore(state => state.radios);
@@ -24,6 +51,7 @@ function App() {
   const lastScan = useStore(state => state.lastScan);
   const initialize = useStore(state => state.initialize);
   const connectToBridge = useStore(state => state.connectToBridge);
+  const ensureBridgeConnection = useStore(state => state.ensureBridgeConnection);
   const disconnectRadio = useStore(state => state.disconnectRadio);
   const rebootRadio = useStore(state => state.rebootRadio);
   const syncRadioTime = useStore(state => state.syncRadioTime);
@@ -38,14 +66,36 @@ function App() {
   useEffect(() => {
     initialize();
 
-    // Auto-connect to bridge server
+    // Auto-connect to bridge server. No alert() on failure: on a phone that blocked the
+    // whole app every time it opened before the VPN was up. A banner shows instead, and
+    // the connection keeps retrying on its own.
     connectToBridge().then(result => {
       if (!result.success) {
         console.error('Failed to connect to bridge:', result.error);
-        alert(`Failed to connect to bridge server: ${result.error}\n\nMake sure the bridge server is running:\n  npm run start`);
+        setConnectError(result.error || 'Failed to connect to bridge server');
+        ensureBridgeConnection();
       }
     });
-  }, [initialize, connectToBridge]);
+  }, [initialize, connectToBridge, ensureBridgeConnection]);
+
+  useEffect(() => {
+    if (bridgeConnected) setConnectError(null);
+  }, [bridgeConnected]);
+
+  // Phones close the WebSockets of background pages: reconnect when the app comes back
+  useEffect(() => {
+    const onResume = () => {
+      if (document.visibilityState === 'visible') ensureBridgeConnection();
+    };
+    document.addEventListener('visibilitychange', onResume);
+    window.addEventListener('online', onResume);
+    window.addEventListener('pageshow', onResume);
+    return () => {
+      document.removeEventListener('visibilitychange', onResume);
+      window.removeEventListener('online', onResume);
+      window.removeEventListener('pageshow', onResume);
+    };
+  }, [ensureBridgeConnection]);
 
   const getTimeSinceLastScan = () => {
     if (!lastScan) return 'Never';
@@ -95,9 +145,9 @@ function App() {
   };
 
   return (
-    <div className="flex h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
-      {/* Sidebar */}
-      <div className="w-64 bg-slate-900/50 backdrop-blur-sm border-r border-slate-800 flex flex-col">
+    <div className="flex h-screen h-[100dvh] bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
+      {/* Sidebar (desktop, lg and up; phones and tablets use MobileNav) */}
+      <div className="hidden lg:flex w-64 flex-shrink-0 bg-slate-900/50 backdrop-blur-sm border-r border-slate-800 flex-col">
         {/* Header */}
         <div className="p-6 border-b border-slate-800">
           <div className="flex items-center gap-3">
@@ -186,19 +236,52 @@ function App() {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <div className="flex-1 overflow-auto">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        <MobileHeader navGroups={navGroups} activeTab={activeTab} bridgeConnected={bridgeConnected} />
+
+        {connectError && !bridgeConnected && (
+          <div className="flex-shrink-0 flex items-center gap-3 px-4 py-1 bg-red-500/10 border-b border-red-500/30 text-sm text-red-300">
+            <span className="flex-1 min-w-0">Can't reach the bridge server. Retrying…</span>
+            <button className="min-h-[44px] px-3 text-red-200 underline" onClick={() => ensureBridgeConnection()}>
+              Retry now
+            </button>
+          </div>
+        )}
+
+        <div ref={scrollRef} className="flex-1 overflow-auto overscroll-contain">
           {isFullHeight ? (
             <div className="h-full">
               <TabComponent {...getTabProps()} />
             </div>
           ) : (
-            <div className="p-6">
-              <TabComponent {...getTabProps()} />
+            <div className="px-safe">
+              <div className="p-3 sm:p-4 lg:p-6">
+                <TabComponent {...getTabProps()} />
+              </div>
             </div>
           )}
         </div>
+
+        {/* Views can portal a bar here that stays above the bottom tabs (the message composer) */}
+        <div id="mobile-footer" className="flex-shrink-0 md:hidden px-safe" />
+
+        <BottomTabBar
+          navGroups={navGroups}
+          activeTab={activeTab}
+          moreOpen={moreOpen}
+          onSelect={setActiveTab}
+          onMore={() => setMoreOpen(open => !open)}
+        />
       </div>
+
+      <MoreSheet
+        open={moreOpen}
+        navGroups={navGroups}
+        activeTab={activeTab}
+        bridgeConnected={bridgeConnected}
+        onSelect={setActiveTab}
+        onClose={() => setMoreOpen(false)}
+      />
     </div>
   );
 }

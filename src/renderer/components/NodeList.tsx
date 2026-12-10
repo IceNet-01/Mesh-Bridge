@@ -124,17 +124,17 @@ function NodeList({ nodes, radios }: NodeListProps) {
   const nodesWithoutGPS = nodes.length - nodesWithGPS;
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-start">
+    <div className="space-y-4 md:space-y-6">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3">
         <div>
           <h2 className="text-3xl font-bold text-white mb-2">Node Database</h2>
-          <p className="text-slate-400">
+          <p className="text-slate-400 text-sm sm:text-base">
             Complete history of all mesh nodes seen by the bridge (180-day retention)
           </p>
         </div>
         <button
           onClick={handleClearAll}
-          className={`px-4 py-2 rounded-lg font-medium transition-all ${
+          className={`self-start min-h-[44px] px-4 py-2 rounded-lg font-medium transition-all whitespace-nowrap ${
             showClearConfirm
               ? 'bg-red-600 text-white hover:bg-red-700'
               : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'
@@ -145,20 +145,20 @@ function NodeList({ nodes, radios }: NodeListProps) {
       </div>
 
       {/* Statistics Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="card">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-4">
+        <div className="card p-3 md:p-4">
           <div className="text-sm text-slate-400 mb-1">Total Nodes</div>
           <div className="text-2xl font-bold text-white">{nodes.length}</div>
         </div>
-        <div className="card">
+        <div className="card p-3 md:p-4">
           <div className="text-sm text-slate-400 mb-1">With GPS</div>
           <div className="text-2xl font-bold text-green-400">{nodesWithGPS}</div>
         </div>
-        <div className="card">
+        <div className="card p-3 md:p-4">
           <div className="text-sm text-slate-400 mb-1">Without GPS</div>
           <div className="text-2xl font-bold text-slate-400">{nodesWithoutGPS}</div>
         </div>
-        <div className="card">
+        <div className="card p-3 md:p-4">
           <div className="text-sm text-slate-400 mb-1">Connected Radios</div>
           <div className="text-2xl font-bold text-primary-400">
             {radios.filter(r => r.status === 'connected').length}
@@ -167,19 +167,19 @@ function NodeList({ nodes, radios }: NodeListProps) {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-col md:flex-row md:flex-wrap md:items-center gap-2 md:gap-4">
         <div className="flex gap-2">
           <button
             onClick={() => setFilterHasGPS('all')}
-            className={`px-4 py-2 rounded-lg font-medium transition-all ${
+            className={`flex-1 md:flex-none min-h-[44px] px-3 md:px-4 py-2 rounded-lg text-sm md:text-base font-medium transition-all whitespace-nowrap ${
               filterHasGPS === 'all' ? 'bg-primary-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'
             }`}
           >
-            All Nodes ({nodes.length})
+            All<span className="hidden sm:inline"> Nodes</span> ({nodes.length})
           </button>
           <button
             onClick={() => setFilterHasGPS('gps')}
-            className={`px-4 py-2 rounded-lg font-medium transition-all ${
+            className={`flex-1 md:flex-none min-h-[44px] px-3 md:px-4 py-2 rounded-lg text-sm md:text-base font-medium transition-all whitespace-nowrap ${
               filterHasGPS === 'gps' ? 'bg-primary-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'
             }`}
           >
@@ -187,27 +187,90 @@ function NodeList({ nodes, radios }: NodeListProps) {
           </button>
           <button
             onClick={() => setFilterHasGPS('no-gps')}
-            className={`px-4 py-2 rounded-lg font-medium transition-all ${
+            className={`flex-1 md:flex-none min-h-[44px] px-3 md:px-4 py-2 rounded-lg text-sm md:text-base font-medium transition-all whitespace-nowrap ${
               filterHasGPS === 'no-gps' ? 'bg-primary-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'
             }`}
           >
-            Without GPS ({nodesWithoutGPS})
+            No GPS ({nodesWithoutGPS})
           </button>
         </div>
 
-        <div className="flex-1 min-w-[200px]">
+        <div className="flex gap-2 flex-1 md:min-w-[200px]">
           <input
-            type="text"
+            type="search"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search nodes..."
-            className="input w-full"
+            className="input w-full min-w-0"
+            aria-label="Search nodes"
           />
+          {/* Sorting on phones (the table headers sort on larger screens) */}
+          <select
+            value={`${sortField}:${sortDirection}`}
+            onChange={(e) => {
+              const [field, dir] = e.target.value.split(':');
+              setSortField(field as SortField);
+              setSortDirection(dir as SortDirection);
+            }}
+            className="input md:hidden w-36 flex-shrink-0"
+            aria-label="Sort nodes"
+          >
+            <option value="lastHeard:desc">Recent first</option>
+            <option value="longName:asc">Name A-Z</option>
+            <option value="batteryLevel:asc">Low battery</option>
+            <option value="hwModel:asc">Hardware</option>
+            <option value="position:desc">GPS first</option>
+          </select>
         </div>
       </div>
 
-      {/* Nodes Table */}
-      <div className="card overflow-hidden">
+      {/* Nodes as cards (phones) */}
+      <ul className="md:hidden space-y-2">
+        {filteredAndSortedNodes.length === 0 ? (
+          <li className="card p-8 text-center text-slate-400">No nodes to display</li>
+        ) : (
+          filteredAndSortedNodes.map((node) => (
+            <li key={node.nodeId}>
+              <button
+                onClick={() => setSelectedNode(node)}
+                className="card p-3 w-full text-left active:bg-slate-800 transition-colors"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="w-10 h-10 flex-shrink-0 rounded-full bg-slate-700 flex items-center justify-center text-xs font-bold text-white">
+                    {node.shortName || '?'}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block truncate font-medium text-white">
+                      {node.longName}
+                      {isRadio(node.nodeId) && <span className="badge-primary ml-2 align-middle">Radio</span>}
+                    </span>
+                    <span className="block truncate text-xs text-slate-500 font-mono">
+                      {node.nodeId} · {node.hwModel}
+                    </span>
+                  </span>
+                  <span className="flex-shrink-0 text-xs text-slate-400">{formatTimeAgo(node.lastHeard)}</span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400 pl-12">
+                  {node.batteryLevel != null && (
+                    <span className={
+                      node.batteryLevel > 50 ? 'text-green-400' : node.batteryLevel > 20 ? 'text-orange-400' : 'text-red-400'
+                    }>🔋 {node.batteryLevel}%</span>
+                  )}
+                  {node.snr != null && <span>SNR {node.snr.toFixed(1)} dB</span>}
+                  {node.position ? <span className="text-green-400">📍 GPS</span> : <span>No GPS</span>}
+                  {node.temperature !== undefined && (
+                    <span>{node.temperature.toFixed(1)}°C / {((node.temperature * 9 / 5) + 32).toFixed(0)}°F</span>
+                  )}
+                  {node.channelUtilization !== undefined && <span>Ch util {node.channelUtilization.toFixed(1)}%</span>}
+                </div>
+              </button>
+            </li>
+          ))
+        )}
+      </ul>
+
+      {/* Nodes Table (tablet/desktop) */}
+      <div className="card overflow-hidden hidden md:block">
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="bg-slate-900/50 border-b border-slate-700">

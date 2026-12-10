@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Message, Radio } from '../types';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Message, MeshNode, Radio } from '../types';
 import { useStore } from '../store/useStore';
 
 interface MessageMonitorProps {
@@ -7,22 +8,72 @@ interface MessageMonitorProps {
   radios: Radio[];
 }
 
+const CHANNELS = [0, 1, 2, 3, 4, 5, 6, 7];
+const MAX_LENGTH = 200;
+
+function messageText(msg: Message): string {
+  return msg.payload?.text || msg.text || (msg.payload?.raw ? `[Binary: ${msg.payload.raw.length} bytes]` : '');
+}
+
+function StatusBadges({ msg }: { msg: Message }) {
+  return (
+    <>
+      {msg.sent && <span className="badge-primary">Sent</span>}
+      {msg.forwarded && <span className="badge-success">Forwarded</span>}
+      {msg.duplicate && <span className="badge-warning">Duplicate</span>}
+      {!msg.sent && !msg.forwarded && !msg.duplicate && <span className="badge-info">Received</span>}
+    </>
+  );
+}
+
 function MessageMonitor({ messages, radios }: MessageMonitorProps) {
   const sendMessage = useStore((state) => state.sendMessage);
+  const nodes = useStore((state) => state.nodes);
 
   const [filter, setFilter] = useState<'all' | 'forwarded' | 'duplicate'>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
   // Send message form state
   const [selectedRadio, setSelectedRadio] = useState<string>('all');
-  const [messageText, setMessageText] = useState('');
+  const [messageText_, setMessageText] = useState('');
   const [channel, setChannel] = useState(0);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [sendSuccess, setSendSuccess] = useState(false);
+  const [showOptions, setShowOptions] = useState(false);
+  const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setFooterSlot(document.getElementById('mobile-footer'));
+  }, []);
+
+  const connectedRadios = radios.filter((r) => r.status === 'connected');
+
+  // Node lookup by number and by !id, so senders show their names instead of raw numbers
+  const nodeLookup = useMemo(() => {
+    const map = new Map<string, MeshNode>();
+    for (const node of nodes) {
+      map.set(String(node.num), node);
+      if (node.nodeId) map.set(node.nodeId, node);
+    }
+    return map;
+  }, [nodes]);
+
+  const nodeName = (id: number | string): string | null => {
+    const node = nodeLookup.get(String(id));
+    return node ? node.longName || node.shortName || null : null;
+  };
+
+  const formatNodeId = (id: number | string): string => {
+    if (typeof id === 'number') {
+      if (id === 0xffffffff) return 'Broadcast';
+      return `!${id.toString(16).padStart(8, '0')}`;
+    }
+    return id;
+  };
 
   const handleSendMessage = async () => {
-    if (!messageText.trim()) {
+    if (!messageText_.trim()) {
       setSendError('Message cannot be empty');
       return;
     }
@@ -39,14 +90,10 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
     try {
       if (selectedRadio === 'all') {
         // Send from all connected radios
-        await Promise.all(
-          radios
-            .filter((r) => r.status === 'connected')
-            .map((radio) => sendMessage(radio.id, messageText, channel))
-        );
+        await Promise.all(connectedRadios.map((radio) => sendMessage(radio.id, messageText_, channel)));
       } else {
         // Send from specific radio
-        await sendMessage(selectedRadio, messageText, channel);
+        await sendMessage(selectedRadio, messageText_, channel);
       }
 
       setSendSuccess(true);
@@ -75,6 +122,9 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
       return (
         msg.from.toString().includes(search) ||
         msg.to.toString().includes(search) ||
+        formatNodeId(msg.from).toLowerCase().includes(search) ||
+        (nodeName(msg.from) || '').toLowerCase().includes(search) ||
+        messageText(msg).toLowerCase().includes(search) ||
         getRadioName(msg.fromRadio).toLowerCase().includes(search)
       );
     }
@@ -82,84 +132,118 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
     return true;
   });
 
+  const noRadios = radios.length === 0;
+  const canSend = !sending && !!messageText_.trim() && !noRadios;
+
+  const radioSelect = (
+    <select
+      value={selectedRadio}
+      onChange={(e) => setSelectedRadio(e.target.value)}
+      className="input w-full"
+      disabled={sending || noRadios}
+      aria-label="Send from radio"
+    >
+      <option value="all">All Radios ({connectedRadios.length})</option>
+      {connectedRadios.map((radio) => (
+        <option key={radio.id} value={radio.id}>
+          {radio.name}
+        </option>
+      ))}
+    </select>
+  );
+
+  const channelSelect = (
+    <select
+      value={channel}
+      onChange={(e) => setChannel(parseInt(e.target.value, 10) || 0)}
+      className="input w-full"
+      disabled={sending}
+      aria-label="Channel"
+    >
+      {CHANNELS.map((c) => (
+        <option key={c} value={c}>
+          Channel {c}
+        </option>
+      ))}
+    </select>
+  );
+
+  const textInput = (className: string) => (
+    <input
+      type="text"
+      value={messageText_}
+      onChange={(e) => setMessageText(e.target.value)}
+      onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && canSend && handleSendMessage()}
+      placeholder={noRadios ? 'No radio connected' : 'Message to the mesh…'}
+      className={className}
+      disabled={sending || noRadios}
+      maxLength={MAX_LENGTH}
+      enterKeyHint="send"
+      autoComplete="off"
+      aria-label="Message text"
+    />
+  );
+
+  const statusMessages = (
+    <>
+      {sendError && (
+        <div className="bg-red-500/10 border border-red-500/50 rounded-lg px-4 py-2 text-red-400 text-sm">{sendError}</div>
+      )}
+      {sendSuccess && (
+        <div className="bg-green-500/10 border border-green-500/50 rounded-lg px-4 py-2 text-green-400 text-sm">
+          Message sent successfully!
+        </div>
+      )}
+    </>
+  );
+
+  const filterButton = (value: typeof filter, label: string, count: number) => (
+    <button
+      onClick={() => setFilter(value)}
+      className={`flex-1 md:flex-none min-h-[44px] px-3 md:px-4 py-2 rounded-lg text-sm md:text-base font-medium transition-all whitespace-nowrap ${
+        filter === value ? 'bg-primary-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'
+      }`}
+      aria-pressed={filter === value}
+    >
+      {label} ({count})
+    </button>
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       <div>
         <h2 className="text-3xl font-bold text-white mb-2">Message Monitor</h2>
-        <p className="text-slate-400">Real-time message traffic and forwarding status</p>
+        <p className="text-slate-400 hidden sm:block">Real-time message traffic and forwarding status</p>
       </div>
 
-      {/* Send Message Form */}
-      <div className="card">
+      {/* Send Message Form (tablet/desktop; phones use the composer pinned at the bottom) */}
+      <div className="card p-4 md:p-6 hidden md:block">
         <h3 className="text-lg font-semibold text-white mb-4">Send Message</h3>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+        <div className="grid grid-cols-4 gap-4 mb-4">
           <div>
             <label className="block text-sm font-medium text-slate-300 mb-2">Radio</label>
-            <select
-              value={selectedRadio}
-              onChange={(e) => setSelectedRadio(e.target.value)}
-              className="input w-full"
-              disabled={sending || radios.length === 0}
-            >
-              <option value="all">All Radios ({radios.filter(r => r.status === 'connected').length})</option>
-              {radios.filter((r) => r.status === 'connected').map((radio) => (
-                <option key={radio.id} value={radio.id}>
-                  {radio.name}
-                </option>
-              ))}
-            </select>
+            {radioSelect}
           </div>
 
           <div>
             <label className="block text-sm font-medium text-slate-300 mb-2">Channel</label>
-            <input
-              type="number"
-              value={channel}
-              onChange={(e) => setChannel(parseInt(e.target.value, 10) || 0)}
-              min="0"
-              max="7"
-              className="input w-full"
-              disabled={sending}
-            />
+            {channelSelect}
           </div>
 
-          <div className="md:col-span-2">
+          <div className="col-span-2">
             <label className="block text-sm font-medium text-slate-300 mb-2">Message</label>
             <div className="flex gap-2">
-              <input
-                type="text"
-                value={messageText}
-                onChange={(e) => setMessageText(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && !sending && handleSendMessage()}
-                placeholder="Enter message text..."
-                className="input flex-1"
-                disabled={sending || radios.length === 0}
-                maxLength={200}
-              />
-              <button
-                onClick={handleSendMessage}
-                disabled={sending || !messageText.trim() || radios.length === 0}
-                className="btn-primary px-6 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
+              {textInput('input flex-1 min-w-0')}
+              <button onClick={handleSendMessage} disabled={!canSend} className="btn-primary px-6">
                 {sending ? 'Sending...' : 'Send'}
               </button>
             </div>
           </div>
         </div>
 
-        {/* Status Messages */}
-        {sendError && (
-          <div className="bg-red-500/10 border border-red-500/50 rounded-lg px-4 py-2 text-red-400 text-sm">
-            {sendError}
-          </div>
-        )}
-        {sendSuccess && (
-          <div className="bg-green-500/10 border border-green-500/50 rounded-lg px-4 py-2 text-green-400 text-sm">
-            Message sent successfully!
-          </div>
-        )}
-        {radios.length === 0 && (
+        <div className="space-y-2">{statusMessages}</div>
+        {noRadios && (
           <div className="bg-yellow-500/10 border border-yellow-500/50 rounded-lg px-4 py-2 text-yellow-400 text-sm">
             No radios connected. Connect a radio to send messages.
           </div>
@@ -167,47 +251,59 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-col md:flex-row md:flex-wrap md:items-center gap-2 md:gap-4">
         <div className="flex gap-2">
-          <button
-            onClick={() => setFilter('all')}
-            className={`px-4 py-2 rounded-lg font-medium transition-all ${
-              filter === 'all' ? 'bg-primary-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'
-            }`}
-          >
-            All ({messages.length})
-          </button>
-          <button
-            onClick={() => setFilter('forwarded')}
-            className={`px-4 py-2 rounded-lg font-medium transition-all ${
-              filter === 'forwarded' ? 'bg-primary-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'
-            }`}
-          >
-            Forwarded ({messages.filter((m) => m.forwarded).length})
-          </button>
-          <button
-            onClick={() => setFilter('duplicate')}
-            className={`px-4 py-2 rounded-lg font-medium transition-all ${
-              filter === 'duplicate' ? 'bg-primary-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'
-            }`}
-          >
-            Duplicates ({messages.filter((m) => m.duplicate).length})
-          </button>
+          {filterButton('all', 'All', messages.length)}
+          {filterButton('forwarded', 'Forwarded', messages.filter((m) => m.forwarded).length)}
+          {filterButton('duplicate', 'Dupes', messages.filter((m) => m.duplicate).length)}
         </div>
 
-        <div className="flex-1 min-w-[200px]">
+        <div className="flex-1 md:min-w-[200px]">
           <input
-            type="text"
+            type="search"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search messages..."
+            placeholder="Search text, sender, radio…"
             className="input w-full"
+            aria-label="Search messages"
           />
         </div>
       </div>
 
-      {/* Messages Table */}
-      <div className="card overflow-hidden">
+      {/* Messages as cards (phones) */}
+      <ul className="md:hidden space-y-2">
+        {filteredMessages.length === 0 ? (
+          <li className="card p-8 text-center text-slate-400">No messages to display</li>
+        ) : (
+          filteredMessages.map((msg) => {
+            const name = nodeName(msg.from);
+            const text = messageText(msg);
+            return (
+              <li key={msg.id} className="card p-3">
+                <div className="flex items-baseline gap-2">
+                  <span className="flex-1 min-w-0 truncate font-medium text-white">
+                    {name || formatNodeId(msg.from)}
+                  </span>
+                  <time className="flex-shrink-0 text-xs text-slate-400">
+                    {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </time>
+                </div>
+                {text && <p className="mt-1 text-slate-200 break-words whitespace-pre-wrap">{text}</p>}
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
+                  <StatusBadges msg={msg} />
+                  <span>Ch {msg.channel}</span>
+                  <span>→ {nodeName(msg.to) || formatNodeId(msg.to)}</span>
+                  <span className="truncate max-w-[45%]">via {getRadioName(msg.fromRadio)}</span>
+                  {msg.snr != null && <span>SNR {msg.snr}</span>}
+                </div>
+              </li>
+            );
+          })
+        )}
+      </ul>
+
+      {/* Messages Table (tablet/desktop) */}
+      <div className="card overflow-hidden hidden md:block">
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="bg-slate-900/50 border-b border-slate-700">
@@ -232,27 +328,23 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
               ) : (
                 filteredMessages.map((msg) => (
                   <tr key={msg.id} className="hover:bg-slate-800/30 transition-colors">
-                    <td className="px-4 py-3 text-sm text-slate-300">
-                      {new Date(msg.timestamp).toLocaleTimeString()}
+                    <td className="px-4 py-3 text-sm text-slate-300">{new Date(msg.timestamp).toLocaleTimeString()}</td>
+                    <td className="px-4 py-3 text-sm text-white font-medium">{getRadioName(msg.fromRadio)}</td>
+                    <td className="px-4 py-3 text-sm text-slate-300" title={String(msg.from)}>
+                      {nodeName(msg.from) && <div className="text-white">{nodeName(msg.from)}</div>}
+                      <div className="font-mono text-xs text-slate-400">{formatNodeId(msg.from)}</div>
                     </td>
-                    <td className="px-4 py-3 text-sm text-white font-medium">
-                      {getRadioName(msg.fromRadio)}
+                    <td className="px-4 py-3 text-sm text-slate-300 font-mono" title={String(msg.to)}>
+                      {nodeName(msg.to) || formatNodeId(msg.to)}
                     </td>
-                    <td className="px-4 py-3 text-sm text-slate-300 font-mono">{msg.from}</td>
-                    <td className="px-4 py-3 text-sm text-slate-300 font-mono">{msg.to}</td>
-                    <td className="px-4 py-3 text-sm text-slate-300 max-w-xs truncate" title={msg.payload?.text || 'No text data'}>
-                      {msg.payload?.text || (msg.payload?.raw ? `[Binary: ${msg.payload.raw.length} bytes]` : '-')}
+                    <td className="px-4 py-3 text-sm text-slate-300 max-w-xs truncate" title={messageText(msg) || 'No text data'}>
+                      {messageText(msg) || '-'}
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-300">{msg.channel}</td>
                     <td className="px-4 py-3 text-sm text-slate-300">{msg.portnum}</td>
                     <td className="px-4 py-3">
                       <div className="flex gap-2">
-                        {msg.sent && <span className="badge-primary">Sent</span>}
-                        {msg.forwarded && <span className="badge-success">Forwarded</span>}
-                        {msg.duplicate && <span className="badge-warning">Duplicate</span>}
-                        {!msg.sent && !msg.forwarded && !msg.duplicate && (
-                          <span className="badge-info">Received</span>
-                        )}
+                        <StatusBadges msg={msg} />
                       </div>
                     </td>
                   </tr>
@@ -262,6 +354,41 @@ function MessageMonitor({ messages, radios }: MessageMonitorProps) {
           </table>
         </div>
       </div>
+
+      {/* Composer pinned above the bottom tabs (phones), within thumb reach. It is rendered
+          into App's #mobile-footer slot, outside the scrolling list. */}
+      {footerSlot && createPortal(
+      <div className="md:hidden px-3 pt-2 pb-2 bg-slate-950/95 backdrop-blur border-t border-slate-800 space-y-2">
+        {statusMessages}
+        {showOptions && (
+          <div className="grid grid-cols-2 gap-2">
+            {radioSelect}
+            {channelSelect}
+          </div>
+        )}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowOptions((v) => !v)}
+            className={`flex-shrink-0 min-h-[44px] px-3 rounded-lg text-sm font-medium border ${
+              showOptions ? 'bg-slate-700 border-slate-500 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'
+            }`}
+            aria-expanded={showOptions}
+            aria-label="Radio and channel options"
+          >
+            Ch {channel}
+          </button>
+          {textInput('input flex-1 min-w-0')}
+          <button onClick={handleSendMessage} disabled={!canSend} className="btn-primary flex-shrink-0 min-h-[44px] px-4">
+            {sending ? '…' : 'Send'}
+          </button>
+        </div>
+        {messageText_.length > MAX_LENGTH - 40 && (
+          <p className="text-right text-xs text-slate-400">
+            {messageText_.length}/{MAX_LENGTH}
+          </p>
+        )}
+      </div>,
+      footerSlot)}
     </div>
   );
 }
