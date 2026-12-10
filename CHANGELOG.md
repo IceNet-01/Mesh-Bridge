@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Lost command replies** (#86): command replies, dashboard broadcasts, bridge forwarding and MQTT-to-mesh messages now go out with `wantAck`. On a channel broadcast that makes the radio retransmit (up to 3 times) until it hears a neighbour rebroadcast the message, and confirm it ("implicit ACK"). Before, the radio sent once and confirmed nothing, so a single lost packet was a lost reply, and every reply logged a bogus error 60 s later.
+- **60 s connect delay** (#86): the bridge now marks a radio connected as soon as the radio has sent its configuration (about 1 s) instead of waiting for `@meshtastic/core`'s 60 s timeout on the `wantConfig` request. Commands arriving in that window used to fail with `Device not connected`.
+- **Misleading send errors** (#86): Meshtastic routing error codes are reported by name (`TIMEOUT`, `MAX_RETRANSMIT`, ...) instead of being mapped to "Device not ready", "Invalid channel" or "Message queue full".
+
 ### Added
 - Persistent channel configuration display with auto-sync
 - Visual indicators for loaded channel configurations
@@ -55,8 +60,8 @@ Pull requests #74–#83.
 - **`#ai` on small CPUs** (#83): the timeout is 60 s (was 15 s), the model is kept loaded for 24 h (`keep_alive`) and warmed up at start-up, on enable and on model change, and a failed Ollama check at start-up no longer saves `aiEnabled=false` (it used to switch the assistant off for good when Ollama started after the bridge).
 
 ### Known issues
-- Commands that arrive in the ~60 s after a bridge restart, before the radio has connected, get no reply (`Device not connected`).
-- The AI model chosen in the dashboard isn't saved to `bridge-config.json`; it reverts to `llama3.2:1b` after a restart.
+- Commands that arrive in the ~60 s after a bridge restart, before the radio has connected, get no reply (`Device not connected`). Fixed in #86.
+- The AI model chosen in the dashboard isn't saved to `bridge-config.json`; it reverts to `llama3.2:1b` after a restart. Fixed in #85.
 
 ## [0.25.11.2] - 2024-11-24
 

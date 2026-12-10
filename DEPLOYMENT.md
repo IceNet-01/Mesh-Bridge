@@ -83,8 +83,8 @@ sudo npm run service:disable
 sudo npm run service:uninstall
 ```
 
-After a restart the radio needs up to about a minute to finish its configuration; until then
-the dashboard shows 0/1 radios.
+After a restart the radio is connected within a few seconds (log line
+`configured: <name> (!<node id>)`); until then the dashboard shows 0/1 radios.
 
 ### Option 3: Docker
 

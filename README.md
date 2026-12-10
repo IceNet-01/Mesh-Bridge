@@ -150,7 +150,7 @@ sudo journalctl -u mesh-bridge -f
 sudo bash scripts/uninstall.sh       # remove the service
 ```
 
-After a (re)start the dashboard can show **0/1 radios for up to about a minute** while the radio finishes its configuration; that is normal.
+After a (re)start the radio is connected within a few seconds (log: `configured: <name> (!<node id>)`).
 
 More detail: [DEPLOYMENT.md](DEPLOYMENT.md).
 
@@ -198,7 +198,7 @@ How it behaves on small machines:
 - **60-second timeout** per question (a cold model load on a small CPU alone can take ~15 s).
 - The model is **kept loaded for 24 hours** between questions (`keep_alive`; Ollama's own default is 5 minutes) and **warmed up** when the bridge starts, when the assistant is enabled and when the model is changed, so the first question doesn't pay the load time.
 - If Ollama isn't up yet when the bridge starts (e.g. right after a reboot), the assistant stays enabled: `#ai` answers once Ollama is running. A failed check no longer switches the assistant off in `bridge-config.json`.
-- The model choice is not saved yet: see [Known limitations](#known-limitations).
+- The model, endpoint, keep-alive and timeout chosen in the dashboard are saved in `bridge-config.json` (`aiModel`, `aiEndpoint`, `aiKeepAlive`, `aiTimeout`).
 
 ### Phone alerts (webhook)
 
@@ -311,8 +311,8 @@ Rate limits: 10 commands per minute per user; 3 AI questions per minute per user
 
 ## Known limitations
 
-- **Right after a bridge restart** (up to about a minute, until the radio finishes connecting), commands sent from the mesh get no reply: the bridge logs `Device not connected`. The dashboard shows 0/1 radios during that time. Send the command again once the radio is connected.
-- **The AI model picked in the dashboard is not saved**: after a restart the bridge goes back to `llama3.2:1b`. Only the on/off switch (`aiEnabled`) is stored in `bridge-config.json`.
+- **Replies are best effort.** Command replies and messages from the dashboard go out with `wantAck`: the radio retransmits up to 3 times until it hears a neighbour rebroadcast them, and the log says `✅ Command reply confirmed by the mesh` or `⚠️  Command reply not confirmed ... MAX_RETRANSMIT`. A confirmation means some node rebroadcast the message, not that the asker received it.
+- Commands sent from the mesh in the first few seconds after a bridge restart (before the radio has connected) get no reply.
 - The dashboard is plain HTTP with no login (by design, for a trusted LAN/VPN); the PWA offline cache needs HTTPS.
 - Node-to-node links in Topology need the Meshtastic Neighbor Info module on those nodes (off by default).
 
@@ -326,7 +326,10 @@ Rate limits: 10 commands per minute per user; 3 AI questions per minute per user
 5. `journalctl -u mesh-bridge -n 100 --no-pager` - a working radio logs `configured: <name> (!<node id>)`.
 
 ### Dashboard shows 0/1 radios right after a restart
-Normal for up to about a minute while the radio finishes its configuration.
+Normal for a few seconds while the radio sends its configuration. If it stays at 0/1, see "Radios not connecting".
+
+### A command reply didn't arrive
+Look for the reply in `journalctl -u mesh-bridge`: `✅ Command reply confirmed by the mesh after N s` means a neighbour rebroadcast it; `⚠️  Command reply not confirmed ... MAX_RETRANSMIT` means no node rebroadcast it even after the radio's retries (out of range, or the channel was busy). Check SNR to the asking node (Topology, Nodes).
 
 ### "Cannot lock port"
 Another program holds the port, or (before Alpha 25.12) a dashboard tried to open a radio the server already had. Set `BRIDGE_SERIAL_PORTS` and update; dashboards no longer connect radios.
