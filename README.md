@@ -205,6 +205,14 @@ How it behaves on small machines:
 - If Ollama isn't up yet when the bridge starts (e.g. right after a reboot), the assistant stays enabled: `#ai` answers once Ollama is running. A failed check no longer switches the assistant off in `bridge-config.json`.
 - The model, endpoint, keep-alive and timeout chosen in the dashboard are saved in `bridge-config.json` (`aiModel`, `aiEndpoint`, `aiKeepAlive`, `aiTimeout`).
 
+**Isolation (project policy).** `#ai` is text in, text out, and must stay that way:
+- The bridge sends one prompt to Ollama's `/api/generate` (the question plus a little mesh context) and sends the answer back to the mesh as a text message. Nothing else.
+- The model gets **no tools, no function calling, no command execution and no network actions**, and **nothing the model outputs is ever executed**, parsed as a command or used to change settings.
+- Keep Ollama on the bridge machine itself (`http://localhost:11434`) or another trusted host.
+- Any future change to the AI (bigger model, other machine, new prompt data) must keep this isolation. Giving the model tools or letting its output act on the system is out of scope for this project.
+
+Separately from the AI, two dashboard features run commands on the bridge machine when someone clicks them: **System Update** (git pull, npm install, build) and the **Ollama Installer**. Anyone who can open the dashboard can use them (it has no login), so keep the dashboard on a trusted network.
+
 ### Two radios on two presets, and radios on other machines
 
 One bridge can use several radios and forwards text between them on channels with the same
