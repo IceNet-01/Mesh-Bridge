@@ -15,7 +15,7 @@ if [ "$EUID" -ne 0 ]; then
   exit 1
 fi
 
-SERVICE_FILE="/etc/systemd/system/meshtastic-bridge.service"
+SERVICE_FILE="/etc/systemd/system/mesh-bridge.service"
 
 # Check if service exists
 if [ ! -f "$SERVICE_FILE" ]; then
@@ -24,16 +24,16 @@ if [ ! -f "$SERVICE_FILE" ]; then
 fi
 
 # Stop service if running
-if systemctl is-active --quiet meshtastic-bridge; then
+if systemctl is-active --quiet mesh-bridge; then
   echo "🛑 Stopping service..."
-  systemctl stop meshtastic-bridge
+  systemctl stop mesh-bridge
   echo "✅ Service stopped"
 fi
 
 # Disable service
-if systemctl is-enabled --quiet meshtastic-bridge 2>/dev/null; then
+if systemctl is-enabled --quiet mesh-bridge 2>/dev/null; then
   echo "🔓 Disabling service..."
-  systemctl disable meshtastic-bridge
+  systemctl disable mesh-bridge
   echo "✅ Service disabled"
 fi
 
