@@ -25,6 +25,7 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { networkInterfaces } from 'os';
 import { MeshStore } from './store.mjs';
+import { AlertWebhook } from './alerts.mjs';
 import nodemailer from 'nodemailer';
 import mqtt from 'mqtt';
 import { Client, GatewayIntentBits } from 'discord.js';
@@ -184,6 +185,11 @@ class MeshtasticBridgeServer {
     // Ports to exclude from bridge usage (persists across reboots)
     // Useful for: Reserving ports for other applications, preventing accidental connections
     this.excludedPorts = [];                   // Array of port paths to exclude (e.g., ['/dev/ttyUSB0'])
+
+    // ===== ALERT WEBHOOK =====
+    // POSTs DMs to the bridge and #sos calls to one URL (Home Assistant webhook, ntfy, ...).
+    // Settings: bridge-config.json "alertWebhook"; see alerts.mjs.
+    this.alerts = new AlertWebhook();
 
     // ===== PUBLIC CHANNEL CONFIGURATION =====
     // Disable all bridge features on the default public channel (PSK: AQ==)
@@ -382,6 +388,16 @@ class MeshtasticBridgeServer {
         }
 
         // Load Port Exclusion configuration
+        // Load alert webhook settings
+        if (config.alertWebhook) {
+          try {
+            this.alerts.update(config.alertWebhook);
+            console.log(`📋 Loaded alert webhook: ${this.alerts.config.enabled ? 'ENABLED' : 'DISABLED'}`);
+          } catch (error) {
+            console.error(`⚠️  Ignoring invalid alertWebhook settings: ${error.message}`);
+          }
+        }
+
         if (Array.isArray(config.excludedPorts)) {
           this.excludedPorts = config.excludedPorts;
           console.log(`📋 Loaded ${this.excludedPorts.length} excluded port(s)`);
@@ -447,7 +463,8 @@ class MeshtasticBridgeServer {
           channel: this.adBotChannel
         },
         excludedPorts: this.excludedPorts,
-        disablePublicChannel: this.disablePublicChannel
+        disablePublicChannel: this.disablePublicChannel,
+        alertWebhook: this.alerts.config
       };
 
       writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf8');
@@ -1564,6 +1581,27 @@ class MeshtasticBridgeServer {
           await this.includePort(ws, message.portPath);
           break;
 
+        case 'alerts-get-config':
+          ws.send(JSON.stringify({ type: 'alerts-config', config: this.alerts.publicConfig() }));
+          break;
+
+        case 'alerts-set-config':
+          try {
+            this.alerts.update(message.config || {});
+            this.saveConfig();
+            this.broadcast({ type: 'alerts-config', config: this.alerts.publicConfig() });
+            ws.send(JSON.stringify({ type: 'alerts-saved', success: true }));
+          } catch (error) {
+            ws.send(JSON.stringify({ type: 'alerts-saved', success: false, error: error.message }));
+          }
+          break;
+
+        case 'alerts-test': {
+          const result = await this.alerts.send('test', { from: 'mesh-bridge' });
+          ws.send(JSON.stringify({ type: 'alerts-test-result', ...result }));
+          break;
+        }
+
         case 'port-get-excluded':
           await this.getExcludedPorts(ws);
           break;
@@ -1996,6 +2034,15 @@ class MeshtasticBridgeServer {
       protocolHandler.on('emergency', async (emergencyData) => {
         console.log(`🚨 Emergency detected from node ${emergencyData.from}`);
 
+        // Alert webhook (phone notification)
+        const wp = emergencyData.waypoint || {};
+        this.sendAlert('sos', emergencyData.from, {
+          text: [wp.name, wp.description].filter(Boolean).join(' - ') || 'SOS waypoint',
+          latitude: wp.latitudeI ? wp.latitudeI / 1e7 : wp.latitude,
+          longitude: wp.longitudeI ? wp.longitudeI / 1e7 : wp.longitude,
+          radio: radioId,
+        });
+
         // Send to Discord if enabled
         if (this.discordSendEmergency) {
           const waypointInfo = emergencyData.waypoint;
@@ -2351,6 +2398,10 @@ class MeshtasticBridgeServer {
       const text = packet.text;
 
       if (text && typeof text === 'string' && text.length > 0) {
+        // Phone alerts for DMs to the bridge and #sos (before any filtering below, so a
+        // command or a public-channel block can't swallow an SOS)
+        this.maybeAlertForMessage(radioId, packet, text);
+
         // ===== PUBLIC CHANNEL FILTER =====
         // Check if this is on the default public channel and public channel is disabled
         if (this.disablePublicChannel && this.isPublicChannel(radioId, packet.channel)) {
@@ -3860,6 +3911,39 @@ class MeshtasticBridgeServer {
   /**
    * Send text message via a radio (protocol-agnostic)
    */
+  /**
+   * Alert webhook for an incoming text: a direct message to one of our radios, or "#sos".
+   */
+  maybeAlertForMessage(radioId, packet, text) {
+    try {
+      const ourNodeNums = new Set(Array.from(this.radios.values()).map(r => r.nodeNum).filter(Boolean));
+      if (ourNodeNums.has(packet.from)) return; // our own radios
+
+      if (/(^|\s)#sos\b/i.test(text)) {
+        this.sendAlert('sos', packet.from, { text, channel: packet.channel, to: packet.to, radio: radioId });
+        return;
+      }
+
+      const isCommand = this.commandsEnabled && text.trim().startsWith(this.commandPrefix);
+      if (ourNodeNums.has(packet.to) && !isCommand) {
+        this.sendAlert('direct_message', packet.from, { text, channel: packet.channel, to: packet.to, radio: radioId });
+      }
+    } catch (error) {
+      console.error('⚠️  Alert check failed:', error.message);
+    }
+  }
+
+  /** Send an alert (fire and forget) if the webhook is set up for this event. */
+  sendAlert(event, fromNum, info = {}) {
+    const from = typeof fromNum === 'number' ? `!${fromNum.toString(16).padStart(8, '0')}` : String(fromNum);
+    if (!this.alerts.wants(event, from)) return;
+    const node = this.store?.getNode(from);
+    this.alerts.send(event, { ...info, from, fromName: node?.longName }).then(result => {
+      if (result.ok) console.log(`🔔 ${event} alert sent for ${from}`);
+      else console.error(`⚠️  ${event} alert for ${from} failed: ${result.error}`);
+    });
+  }
+
   /**
    * Turn a destination from the dashboard into a Meshtastic node number.
    * Accepts a number, "!a1b2c3d4" or a decimal string; anything else means broadcast.

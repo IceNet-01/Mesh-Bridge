@@ -5,13 +5,15 @@ import OllamaInstaller from './OllamaInstaller';
 import CommunicationSettings from './CommunicationSettings';
 import MQTTSettings from './MQTTSettings';
 import AdvertisementBotSettings from './AdvertisementBotSettings';
+import AlertSettings from './AlertSettings';
 
-type IntegrationTab = 'ai' | 'ollama' | 'communication' | 'mqtt' | 'adbot';
+type IntegrationTab = 'alerts' | 'ai' | 'ollama' | 'communication' | 'mqtt' | 'adbot';
 
 export default function Integrations() {
-  const [activeTab, setActiveTab] = useState<IntegrationTab>('ai');
+  const [activeTab, setActiveTab] = useState<IntegrationTab>('alerts');
 
   const tabs: { id: IntegrationTab; label: string; icon: string }[] = [
+    { id: 'alerts', label: 'Phone Alerts', icon: '🔔' },
     { id: 'ai', label: 'AI Assistant', icon: '🤖' },
     { id: 'ollama', label: 'Ollama Installer', icon: '🦙' },
     { id: 'communication', label: 'Email & Discord', icon: '📧' },
@@ -50,6 +52,7 @@ export default function Integrations() {
 
       {/* Tab Content */}
       <div>
+        {activeTab === 'alerts' && <AlertSettings />}
         {activeTab === 'ai' && <AISettings />}
         {activeTab === 'ollama' && <OllamaInstaller />}
         {activeTab === 'communication' && <CommunicationSettings />}
