@@ -26,6 +26,7 @@ import { dirname, join } from 'path';
 import { networkInterfaces } from 'os';
 import { MeshStore } from './store.mjs';
 import { AlertWebhook } from './alerts.mjs';
+import { WeatherAlertService } from './weatherAlerts.mjs';
 import nodemailer from 'nodemailer';
 import mqtt from 'mqtt';
 import { Client, GatewayIntentBits } from 'discord.js';
@@ -71,6 +72,14 @@ class MeshtasticBridgeServer {
       maxMessages: this.maxHistorySize,
     });
     this.store.load();
+
+    // Automatic NWS weather alerts (bridge-config.json "weatherAlerts"; see weatherAlerts.mjs).
+    // Created before loadConfig() so the saved settings apply; polling starts once enabled.
+    this.weatherAlerts = new WeatherAlertService({
+      dataDir: this.store.dataDir,
+      send: (text, channel, radioId) => this.sendWeatherBroadcast(text, channel, radioId),
+      onChange: (state) => this.broadcast({ type: 'weather-auto-state', state }),
+    });
     this.messageHistory = this.store.messages; // same array: pushes below are saved
     this.seenMessageIds = new Set();         // Track message IDs for deduplication
     this.maxSeenMessages = 2000;             // Limit size of seen messages set (increased)
@@ -408,6 +417,17 @@ class MeshtasticBridgeServer {
         }
 
         // Load Port Exclusion configuration
+        // Load automatic weather alert settings
+        if (config.weatherAlerts) {
+          try {
+            this.weatherAlerts.update(config.weatherAlerts);
+            const wa = this.weatherAlerts.config;
+            console.log(`📋 Loaded weather alerts: ${wa.enabled ? 'ENABLED' : 'DISABLED'} (${wa.zones.length ? wa.zones.length + ' zone(s)' : wa.point ? 'point' : 'no area'})`);
+          } catch (error) {
+            console.error(`⚠️  Ignoring invalid weatherAlerts settings: ${error.message}`);
+          }
+        }
+
         // Load alert webhook settings
         if (config.alertWebhook) {
           try {
@@ -488,7 +508,8 @@ class MeshtasticBridgeServer {
         },
         excludedPorts: this.excludedPorts,
         disablePublicChannel: this.disablePublicChannel,
-        alertWebhook: this.alerts.config
+        alertWebhook: this.alerts.config,
+        weatherAlerts: this.weatherAlerts.config
       };
 
       writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf8');
@@ -1604,6 +1625,31 @@ class MeshtasticBridgeServer {
 
         case 'port-include':
           await this.includePort(ws, message.portPath);
+          break;
+
+        case 'weather-auto-get':
+          ws.send(JSON.stringify({ type: 'weather-auto-state', state: this.weatherAlerts.publicState() }));
+          break;
+
+        case 'weather-auto-set-config':
+          try {
+            this.weatherAlerts.update(message.config || {});
+            this.saveConfig();
+            this.broadcast({ type: 'weather-auto-state', state: this.weatherAlerts.publicState() });
+            ws.send(JSON.stringify({ type: 'weather-auto-saved', success: true }));
+          } catch (error) {
+            ws.send(JSON.stringify({ type: 'weather-auto-saved', success: false, error: error.message }));
+          }
+          break;
+
+        case 'weather-auto-check':
+          // Fetch now and report what WOULD be broadcast; sends nothing, remembers nothing
+          try {
+            const result = await this.weatherAlerts.poll({ dryRun: true });
+            ws.send(JSON.stringify({ type: 'weather-auto-check-result', success: true, ...result }));
+          } catch (error) {
+            ws.send(JSON.stringify({ type: 'weather-auto-check-result', success: false, error: error.message }));
+          }
           break;
 
         case 'alerts-get-config':
@@ -4049,6 +4095,45 @@ class MeshtasticBridgeServer {
   }
 
   /**
+   * Broadcast one automatic weather alert. Throws an error with .retry when no radio is
+   * connected yet, so the alert service keeps it for later.
+   */
+  async sendWeatherBroadcast(text, channel, radioId) {
+    const radios = Array.from(this.radios.entries()).filter(([, r]) => r.status === 'connected' && r.protocol);
+    const entry = (radioId && radios.find(([id]) => id === radioId)) || radios[0];
+    if (!entry) {
+      const error = new Error('No radio connected');
+      error.retry = true;
+      throw error;
+    }
+    const [id, radio] = entry;
+    const truncated = this.truncateForMeshtastic(text);
+    console.log(`🌩️  Weather alert broadcast on channel ${channel} via ${id}: ${truncated}`);
+
+    // Show it in the message history like any message the bridge sends
+    const sentMessage = {
+      id: `wx-${Date.now()}-${Math.random().toString(36).substring(7)}`,
+      timestamp: new Date(),
+      radioId: id,
+      protocol: radio.protocolType,
+      from: radio.nodeInfo?.nodeId || id,
+      to: 'broadcast',
+      channel,
+      portnum: 1,
+      text: truncated,
+      sent: true,
+    };
+    this.messageHistory.push(sentMessage);
+    if (this.messageHistory.length > this.maxHistorySize) this.messageHistory.shift();
+    this.store.scheduleSave();
+    this.broadcast({ type: 'message', message: sentMessage });
+
+    // wantAck: the radio retries until a neighbour rebroadcasts it
+    await radio.protocol.sendMessage(truncated, channel, { wantAck: true });
+    return 'confirmed by the mesh';
+  }
+
+  /**
    * Turn a destination from the dashboard into a Meshtastic node number.
    * Accepts a number, "!a1b2c3d4" or a decimal string; anything else means broadcast.
    */
@@ -6076,6 +6161,7 @@ class MeshtasticBridgeServer {
   async shutdown() {
     // Write the node database and message history before exiting
     this.store?.saveNow();
+    this.weatherAlerts?.stop();
 
     console.log('\n🛑 Shutting down bridge server...');
 

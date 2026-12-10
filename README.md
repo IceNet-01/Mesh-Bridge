@@ -86,7 +86,9 @@ Full list: [CHANGELOG.md](CHANGELOG.md).
 
 🔔 **Phone alerts** - one webhook URL for DMs to the bridge and SOS calls (JSON for Home Assistant and friends, or ntfy)
 
-🚨 **Emergency response** - SOS keyword tracking with auto-response, status tracking, SOS waypoints, NWS severe weather monitoring
+🚨 **Emergency response** - SOS keyword tracking with auto-response, status tracking, SOS waypoints
+
+🌩️ **Automatic NWS weather alerts** - the bridge itself watches the National Weather Service for your zones and broadcasts new warnings to the mesh (once each, with short updates and cancellations), no dashboard needed
 
 🎨 **UI** - dark theme, real-time updates over WebSocket, works on desktop and phone, installable as a PWA (offline cache only over HTTPS)
 
@@ -200,6 +202,20 @@ How it behaves on small machines:
 - If Ollama isn't up yet when the bridge starts (e.g. right after a reboot), the assistant stays enabled: `#ai` answers once Ollama is running. A failed check no longer switches the assistant off in `bridge-config.json`.
 - The model, endpoint, keep-alive and timeout chosen in the dashboard are saved in `bridge-config.json` (`aiModel`, `aiEndpoint`, `aiKeepAlive`, `aiTimeout`).
 
+### Automatic weather alerts (NWS)
+
+Emergency Response → **Weather Alerts** → *Automatic alerts (bridge server)*. The bridge polls
+api.weather.gov every 2 minutes for your area and broadcasts new alerts to the mesh by itself:
+
+- **Area**: NWS zone and/or county codes, e.g. `XXZ000, XXC000` (look yours up at https://alerts.weather.gov), or a point. Stored in `bridge-config.json` only.
+- **Filter**: all warnings, plus anything at or above the severity floor (default *Severe*). Watches and advisories are opt-in.
+- **Once per alert**: alert ids are remembered in `bridge-server/data/weather-alerts.json`, so a restart doesn't repeat anything. Updates and cancellations of an alert that was announced get a short follow-up (`🔄 … updated`, `✅ … cancelled`).
+- **Short**: under 200 characters, e.g. `⚠️ NWS: Winter Storm Warning until Sat 9:00 PM. For <area>.`
+- **Rate-limited**: at most 6 per hour, 30 s apart, most severe first; sent with `wantAck` so the radio retries until a neighbour rebroadcasts it.
+- **Check now (no broadcast)** shows what would be sent right now; **Alerts sent** lists what went out.
+
+The browser-side viewer below it no longer broadcasts anything (it used to, from every open dashboard, defaulting to California).
+
 ### Phone alerts (webhook)
 
 Integrations → **Phone Alerts**. The bridge POSTs an alert when:
@@ -244,6 +260,8 @@ Integrations → MQTT: broker URL, credentials, topic prefix, QoS, retain. Test 
   "email": { "enabled": false, "host": "smtp.example.com", "port": 587, "user": "…", "password": "…" },
   "discord": { "enabled": false, "webhook": "…", "botEnabled": false, "botToken": "…", "channelId": "…" },
   "mqtt": { "enabled": false, "brokerUrl": "mqtt://broker.example.com:1883", "topicPrefix": "meshtastic" },
+  "weatherAlerts": { "enabled": true, "zones": ["XXZ000", "XXC000"], "minSeverity": "Severe",
+                     "includeWatches": false, "channel": 0 },
   "alertWebhook": { "enabled": true, "url": "http://homeassistant.local:8123/api/webhook/…", "format": "json",
                     "onDirectMessage": true, "onSos": true, "includeText": true },
   "excludedPorts": ["/dev/serial/by-id/usb-...-if00"],
