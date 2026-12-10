@@ -18,8 +18,8 @@ interface AppStore {
   telemetryHistory: Map<string, TelemetrySnapshot[]>; // nodeId -> snapshots
 
   // Auto-scan state
+  // Radio auto-connect state reported by the bridge server (the dashboard never scans itself)
   autoScanEnabled: boolean;
-  autoScanInterval: number; // milliseconds
   lastScan: Date | null;
 
   // AI State
@@ -44,9 +44,7 @@ interface AppStore {
   connectRadio: (port: string, protocol: string) => Promise<{ success: boolean; error?: string }>;
   scanAndConnectRadio: () => Promise<void>;
   scanBluetoothDevices: (onDeviceFound?: (device: any) => void) => Promise<any[]>;
-  autoScanForNewRadios: () => Promise<void>;
   setAutoScanEnabled: (enabled: boolean) => void;
-  setAutoScanInterval: (interval: number) => void;
   disconnectRadio: (radioId: string) => Promise<void>;
   rebootRadio: (radioId: string) => Promise<void>;
   syncRadioTime: (radioId: string) => Promise<void>;
@@ -96,7 +94,6 @@ export const useStore = create<AppStore>((set, get) => {
   const manager = new WebSocketRadioManager();
 
   // Auto-scan timer
-  let autoScanTimer: NodeJS.Timeout | null = null;
 
   // Set up event listeners
   manager.on('radio-status-change', (radios: Radio[]) => {
@@ -238,6 +235,10 @@ export const useStore = create<AppStore>((set, get) => {
     set({ logs });
   });
 
+  manager.on('server-auto-scan', ({ enabled, lastScan }: { enabled: boolean; lastScan: Date | null }) => {
+    set(state => ({ autoScanEnabled: enabled, lastScan: lastScan ?? state.lastScan }));
+  });
+
   manager.on('bridge-disconnected', () => {
     set({ bridgeConnected: false });
   });
@@ -294,7 +295,6 @@ export const useStore = create<AppStore>((set, get) => {
     bridgeConfig: null,
     telemetryHistory: new Map(),
     autoScanEnabled: false,
-    autoScanInterval: 30000, // 30 seconds default
     lastScan: null,
     aiConfig: null,
     aiModels: [],
@@ -316,12 +316,9 @@ export const useStore = create<AppStore>((set, get) => {
       const result = await manager.connectToBridge();
       if (result.success) {
         set({ bridgeConnected: true });
-
-        // Auto-enable auto-scan when bridge connects
-        const state = get();
-        if (!state.autoScanEnabled) {
-          get().setAutoScanEnabled(true);
-        }
+        // No radio scanning from the browser: the server auto-connects radios
+        // (AUTO_CONNECT, BRIDGE_SERIAL_PORTS). Each open dashboard used to scan and send
+        // connect requests on its own.
       }
       return result;
     },
@@ -335,74 +332,9 @@ export const useStore = create<AppStore>((set, get) => {
       return result;
     },
 
-    autoScanForNewRadios: async () => {
-      try {
-        const state = get();
-
-        // Don't scan if bridge isn't connected
-        if (!state.bridgeConnected) {
-          return;
-        }
-
-        set({ lastScan: new Date() });
-
-        const ports = await manager.scanForRadios();
-
-        // Get currently connected radio ports
-        const connectedPorts = state.radios
-          .filter(r => r.status === 'connected')
-          .map(r => r.port);
-
-        // Filter for NEW ports not already connected
-        const newPorts = ports.filter(port => !connectedPorts.includes(port.path));
-
-        if (newPorts.length === 0) {
-          return;
-        }
-
-        // Connect to new ports only using Meshtastic protocol
-        await Promise.allSettled(
-          newPorts.map(port => manager.connectRadio(port.path, 'meshtastic'))
-        );
-      } catch (error) {
-        // Don't throw - we don't want auto-scan errors to crash the app
-      }
-    },
-
     setAutoScanEnabled: (enabled: boolean) => {
+      // Display only: the bridge server owns auto-connect
       set({ autoScanEnabled: enabled });
-
-      // Clear existing timer
-      if (autoScanTimer) {
-        clearInterval(autoScanTimer);
-        autoScanTimer = null;
-      }
-
-      // Start new timer if enabled
-      if (enabled) {
-        const state = get();
-
-        // Initial scan
-        setTimeout(() => {
-          get().autoScanForNewRadios();
-        }, 2000); // 2 second delay after enable
-
-        // Set up recurring scans
-        autoScanTimer = setInterval(() => {
-          get().autoScanForNewRadios();
-        }, state.autoScanInterval);
-      }
-    },
-
-    setAutoScanInterval: (interval: number) => {
-      set({ autoScanInterval: interval });
-
-      // If auto-scan is enabled, restart with new interval
-      const state = get();
-      if (state.autoScanEnabled) {
-        get().setAutoScanEnabled(false);
-        get().setAutoScanEnabled(true);
-      }
     },
 
     scanAndConnectRadio: async () => {

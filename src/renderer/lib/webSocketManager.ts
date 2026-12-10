@@ -407,6 +407,18 @@ export class WebSocketRadioManager {
           this.startTime = new Date(data.startTime);
           this.log('info', `Bridge server started at: ${this.startTime.toLocaleString()}`);
         }
+        // Radio auto-connect is the server's job; show its state
+        if (data.autoConnect !== undefined) {
+          this.emit('server-auto-scan', {
+            enabled: !!data.autoConnect,
+            lastScan: data.lastAutoScan ? new Date(data.lastAutoScan) : null
+          });
+        }
+        break;
+
+      case 'auto-scan':
+        // The server just looked for new radios
+        this.emit('server-auto-scan', { enabled: true, lastScan: new Date(data.at) });
         break;
 
       case 'radio-connecting':

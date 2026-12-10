@@ -116,6 +116,10 @@ class MeshtasticBridgeServer {
     this.commandRateLimit = 10;          // Max commands per minute per user
     this.commandUsage = new Map();       // Track command usage for rate limiting
     this.bridgeStartTime = Date.now();   // Track uptime
+    // Radio auto-connect runs only here, on the server (AUTO_CONNECT, BRIDGE_SERIAL_PORTS);
+    // dashboards just show its state
+    this.autoConnectEnabled = process.env.AUTO_CONNECT !== 'false';
+    this.lastAutoScan = null;
 
     // Enabled commands list - remove any you don't want
     this.enabledCommands = [
@@ -1239,7 +1243,9 @@ class MeshtasticBridgeServer {
       // Send bridge server info (start time for accurate uptime calculation)
       ws.send(JSON.stringify({
         type: 'bridge-info',
-        startTime: this.bridgeStartTime
+        startTime: this.bridgeStartTime,
+        autoConnect: this.autoConnectEnabled,
+        lastAutoScan: this.lastAutoScan
       }));
 
       ws.on('message', async (data) => {
@@ -1330,8 +1336,7 @@ class MeshtasticBridgeServer {
       }
 
       // Auto-scan and auto-connect to radios for headless operation
-      const autoConnect = process.env.AUTO_CONNECT !== 'false'; // Default true
-      if (autoConnect) {
+      if (this.autoConnectEnabled) {
         console.log('🔍 Auto-connect enabled, scanning for radios...');
         setTimeout(() => this.autoScanAndConnect(), 2000); // Wait 2s for server to stabilize
 
@@ -2169,6 +2174,10 @@ class MeshtasticBridgeServer {
    * Auto-scan for radios and connect to them (headless mode)
    */
   async autoScanAndConnect() {
+    // Tell dashboards when the server last looked for radios
+    this.lastAutoScan = new Date().toISOString();
+    this.broadcast({ type: 'auto-scan', at: this.lastAutoScan });
+
     try {
       // Optional allowlist: BRIDGE_SERIAL_PORTS="/dev/serial/by-id/...,..." (comma-separated).
       // When set, only these ports are auto-connected, by their stable path, and nothing else
