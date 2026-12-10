@@ -142,7 +142,7 @@ class MeshtasticBridgeServer {
     this.aiKeepAlive = '24h';                 // Keep the model loaded in Ollama between questions (its default is 5 min)
     this.aiRateLimit = 3;                      // Max 3 AI queries per minute per user
     this.aiUsage = new Map();                  // Track AI usage separately
-    this.aiSystemPrompt = 'You are a helpful assistant for a mesh network. Keep ALL responses under 200 characters. Be extremely concise and direct. No explanations unless asked.';
+    this.aiSystemPrompt = 'You are a helpful assistant answering questions sent over a LoRa mesh radio network (Meshtastic, 915 MHz in the US). Keep ALL responses under 200 characters. Be extremely concise and direct. No explanations unless asked.';
 
     // ===== HTTP PROXY CONFIGURATION =====
     // Configure proxy agent for fetch requests (respects https_proxy env var)
@@ -349,6 +349,11 @@ class MeshtasticBridgeServer {
           this.aiEnabled = config.aiEnabled;
           console.log(`📋 Loaded AI state from config: ${this.aiEnabled ? 'ENABLED' : 'DISABLED'}`);
         }
+        // Load AI model/endpoint/keep-alive/timeout (so a model picked in the UI survives a restart)
+        if (typeof config.aiModel === 'string' && config.aiModel) this.aiModel = config.aiModel;
+        if (typeof config.aiEndpoint === 'string' && config.aiEndpoint) this.aiEndpoint = config.aiEndpoint.replace(/\/+$/, '');
+        if (config.aiKeepAlive !== undefined && config.aiKeepAlive !== null) this.aiKeepAlive = config.aiKeepAlive;
+        if (Number.isFinite(config.aiTimeout) && config.aiTimeout >= 5000) this.aiTimeout = config.aiTimeout;
 
         // Load Email configuration
         if (config.email) {
@@ -440,6 +445,10 @@ class MeshtasticBridgeServer {
     try {
       const config = {
         aiEnabled: this.aiEnabled,
+        aiModel: this.aiModel,
+        aiEndpoint: this.aiEndpoint,
+        aiKeepAlive: this.aiKeepAlive,
+        aiTimeout: this.aiTimeout,
         email: {
           enabled: this.emailEnabled,
           host: this.emailHost,
@@ -4725,6 +4734,7 @@ class MeshtasticBridgeServer {
 
       this.aiModel = model;
       console.log(`🤖 AI model changed to: ${model}`);
+      this.saveConfig();
       if (this.aiEnabled) this.warmAIModel();
 
       ws.send(JSON.stringify({
