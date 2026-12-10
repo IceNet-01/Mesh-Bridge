@@ -1087,7 +1087,7 @@ export class WebSocketRadioManager {
   /**
    * Send text message via a radio
    */
-  async sendText(radioId: string, text: string, channel: number = 0): Promise<void> {
+  async sendText(radioId: string, text: string, channel: number = 0, destination?: number | string): Promise<void> {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       throw new Error('Not connected to bridge server');
     }
@@ -1096,7 +1096,9 @@ export class WebSocketRadioManager {
       type: 'send-text',
       radioId,
       text,
-      channel
+      channel,
+      // Node number or "!a1b2c3d4" for a direct message; omitted = broadcast on the channel
+      ...(destination !== undefined && destination !== null ? { destination } : {})
     }));
   }
 

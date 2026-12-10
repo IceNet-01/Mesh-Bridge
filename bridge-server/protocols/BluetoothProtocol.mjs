@@ -675,14 +675,16 @@ export class BluetoothProtocol extends BaseProtocol {
         throw new Error(`Channel ${channel} not found`);
       }
 
-      const { wantAck = false } = options;
+      const { wantAck = false, destination } = options;
+      // A node number sends a direct message; otherwise broadcast
+      const to = typeof destination === 'number' && destination > 0 ? destination : 0xFFFFFFFF;
 
-      console.log(`[Bluetooth] Sending text: "${text}" on channel ${channel}`);
+      console.log(`[Bluetooth] Sending text: "${text}" on channel ${channel}${to === 0xFFFFFFFF ? '' : ' (direct)'}`);
 
       // Create mesh packet
       const meshPacket = create(Protobuf.Mesh.MeshPacketSchema, {
         from: this.myNodeNum,
-        to: 0xFFFFFFFF, // Broadcast
+        to: to,
         channel: channel,
         wantAck: wantAck,
         decoded: {
