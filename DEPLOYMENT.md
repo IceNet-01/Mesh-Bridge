@@ -111,6 +111,12 @@ in the firewall.
 - Auto-connect runs only on the server (every 30 s); dashboards never open radios.
 - The service user needs the `dialout` group.
 
+## Networked radios and the radio agent
+
+- Radios reachable over TCP (WiFi/Ethernet Meshtastic, meshtasticd, the radio agent) go in `BRIDGE_TCP_RADIOS` / `tcpRadios`; the bridge connects them on start and reconnects every 30 s if they drop.
+- **Radio agent** (`agent/radio-agent.mjs`): runs on a machine with a USB radio and serves it on `AGENT_LISTEN` (one LAN address, default `127.0.0.1:4403`) to the IPs in `AGENT_ALLOW`. Install as a service with `scripts/write-agent-service.sh` (unit `mesh-radio-agent.service`, template `deploy/mesh-radio-agent.service.in`); logs: `journalctl -u mesh-radio-agent`.
+- The agent and the bridge must be able to reach each other on the port (firewalls/VLANs). Test from the bridge host: `timeout 3 bash -c 'exec 3<>/dev/tcp/<agent-ip>/4403' && echo reachable` (the agent logs `refused <ip>` for clients not in its allowlist).
+
 ## Data and configuration
 
 | Path | Contents |
@@ -141,6 +147,7 @@ Before updating a deployment you care about, back up the folder (without `node_m
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `BRIDGE_PORT` | `8888` | HTTP + WebSocket port (falls back to the next free port in the list above) |
+| `BRIDGE_TCP_RADIOS` | unset | Comma-separated `host:port` of networked radios (port 4403 = Meshtastic TCP API) |
 | `BRIDGE_SERIAL_PORTS` | unset | Comma-separated serial ports the server may open; unset = every USB/ACM port not excluded |
 | `AUTO_CONNECT` | `true` | `false` disables automatic radio connection |
 | `BRIDGE_DATA_DIR` | `bridge-server/data` | Node database + message history folder |

@@ -1,0 +1,32 @@
+# Mesh Bridge radio agent (template): serves a USB Meshtastic radio over TCP to one bridge.
+# Don't copy this file by hand: scripts/write-agent-service.sh fills in the @...@ values.
+
+[Unit]
+Description=Mesh Bridge radio agent (USB radio over TCP)
+Documentation=https://github.com/IceNet-01/Mesh-Bridge
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=@USER@
+Group=@GROUP@
+SupplementaryGroups=dialout
+WorkingDirectory=@INSTALL_DIR@
+# The radio (stable by-id path), the LAN address to listen on (never 0.0.0.0), and the only
+# client IP(s) allowed in: the bridge.
+Environment=AGENT_SERIAL=@SERIAL@
+Environment=AGENT_LISTEN=@LISTEN@
+Environment=AGENT_ALLOW=@ALLOW@
+ExecStart=@NODE@ agent/radio-agent.mjs
+Restart=on-failure
+RestartSec=10s
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -6,6 +6,7 @@
 
 import { BaseProtocol } from './BaseProtocol.mjs';
 import { TransportNodeSerial } from '@meshtastic/transport-node-serial';
+import { TransportTcp, parseTcpAddress } from './tcpTransport.mjs';
 import { MeshDevice } from '@meshtastic/core';
 import { create, toBinary } from '@bufbuild/protobuf';
 import * as Protobuf from '@meshtastic/protobufs';
@@ -211,9 +212,16 @@ export class MeshtasticProtocol extends BaseProtocol {
     try {
       console.log(`[Meshtastic] Connecting to ${this.portPath}...`);
 
-      // Create serial transport using the static create method
-      this.transport = await TransportNodeSerial.create(this.portPath, 115200);
-      console.log(`[Meshtastic] Transport connected`);
+      // "tcp://host:port": a networked radio (WiFi/Ethernet Meshtastic, meshtasticd, or the Mesh
+      // Bridge radio agent serving a USB radio on another machine); anything else is a serial port
+      if (/^tcp:\/\//i.test(this.portPath)) {
+        const { host, port } = parseTcpAddress(this.portPath);
+        this.transport = await TransportTcp.create(host, port);
+        console.log(`[Meshtastic] TCP transport connected to ${host}:${port}`);
+      } else {
+        this.transport = await TransportNodeSerial.create(this.portPath, 115200);
+        console.log(`[Meshtastic] Transport connected`);
+      }
 
       // Create Meshtastic device
       this.device = new MeshDevice(this.transport);

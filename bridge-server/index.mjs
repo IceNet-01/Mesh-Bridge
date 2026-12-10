@@ -28,6 +28,7 @@ import { MeshStore } from './store.mjs';
 import { AlertWebhook } from './alerts.mjs';
 import { WeatherAlertService } from './weatherAlerts.mjs';
 import { Mailbox, resolveTarget, nodeIdOf } from './mailbox.mjs';
+import { parseTcpAddress } from './protocols/tcpTransport.mjs';
 import nodemailer from 'nodemailer';
 import mqtt from 'mqtt';
 import { Client, GatewayIntentBits } from 'discord.js';
@@ -49,6 +50,16 @@ const distPath = join(__dirname, '..', 'dist');
 /** Resolve a serial device path (e.g. a /dev/serial/by-id/... link) to its real device. */
 function resolveSerialPath(p) {
   try { return realpathSync(p); } catch { return p; }
+}
+
+/** "tcp://host:port" (normalised) for a networked radio address, or null */
+function tcpRadioAddress(entry) {
+  try {
+    const { host, port } = parseTcpAddress(entry);
+    return `tcp://${host}:${port}`;
+  } catch {
+    return null;
+  }
 }
 
 /** BRIDGE_SERIAL_PORTS="/dev/serial/by-id/...,..." as a list (empty = no allowlist). */
@@ -218,6 +229,11 @@ class MeshtasticBridgeServer {
     // Ports to exclude from bridge usage (persists across reboots)
     // Useful for: Reserving ports for other applications, preventing accidental connections
     this.excludedPorts = [];                   // Array of port paths to exclude (e.g., ['/dev/ttyUSB0'])
+
+    // ===== NETWORKED RADIOS =====
+    // Radios reached over TCP (Meshtastic stream API, port 4403): bridge-config.json "tcpRadios"
+    // plus BRIDGE_TCP_RADIOS="host:port,...". Connected (and reconnected) by auto-connect.
+    this.tcpRadios = [];
 
     // ===== ALERT WEBHOOK =====
     // POSTs DMs to the bridge and #sos calls to one URL (Home Assistant webhook, ntfy, ...).
@@ -426,6 +442,12 @@ class MeshtasticBridgeServer {
         }
 
         // Load Port Exclusion configuration
+        // Load networked (TCP) radios
+        if (Array.isArray(config.tcpRadios)) {
+          this.tcpRadios = config.tcpRadios.map(tcpRadioAddress).filter(Boolean);
+          if (this.tcpRadios.length) console.log(`📋 Loaded ${this.tcpRadios.length} TCP radio(s): ${this.tcpRadios.join(', ')}`);
+        }
+
         // Load store-and-forward settings
         if (config.mailbox) {
           try {
@@ -528,7 +550,8 @@ class MeshtasticBridgeServer {
         disablePublicChannel: this.disablePublicChannel,
         alertWebhook: this.alerts.config,
         weatherAlerts: this.weatherAlerts.config,
-        mailbox: this.mailbox.config
+        mailbox: this.mailbox.config,
+        tcpRadios: this.tcpRadios
       };
 
       writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf8');
@@ -1976,8 +1999,16 @@ class MeshtasticBridgeServer {
       const portHash = portPath.replace(/[^a-zA-Z0-9]/g, '-');
       const radioId = `radio-${portHash}`;
 
+      // Networked radios: only the configured ones (tcpRadios / BRIDGE_TCP_RADIOS)
+      const isTcp = /^tcp:\/\//i.test(portPath);
+      if (isTcp && !this.getTcpRadios().includes(tcpRadioAddress(portPath))) {
+        console.log(`🚫 Not connecting ${portPath}: not in tcpRadios / BRIDGE_TCP_RADIOS`);
+        if (ws) ws.send(JSON.stringify({ type: 'error', error: `${portPath} is not a configured TCP radio` }));
+        return;
+      }
+
       // Serial ports outside BRIDGE_SERIAL_PORTS are never opened (Bluetooth is not affected)
-      if (protocol !== 'bluetooth' && !this.isPortAllowed(portPath)) {
+      if (protocol !== 'bluetooth' && !isTcp && !this.isPortAllowed(portPath)) {
         console.log(`🚫 Not connecting ${portPath}: not in BRIDGE_SERIAL_PORTS`);
         if (ws) {
           ws.send(JSON.stringify({
@@ -2175,7 +2206,7 @@ class MeshtasticBridgeServer {
 
       // Handle disconnection (when serial port closes naturally)
       protocolHandler.on('disconnected', () => {
-        console.log(`🔌 Radio ${radioId} disconnected (serial port closed)`);
+        console.log(`🔌 Radio ${radioId} disconnected (${/^tcp:\/\//i.test(portPath) ? 'connection closed' : 'serial port closed'})`);
         this.handleRadioDisconnect(radioId);
       });
 
@@ -2357,6 +2388,14 @@ class MeshtasticBridgeServer {
       // Optional allowlist: BRIDGE_SERIAL_PORTS="/dev/serial/by-id/...,..." (comma-separated).
       // When set, only these ports are auto-connected, by their stable path, and nothing else
       // is ever opened automatically (protects radios owned by other programs, e.g. an RNode).
+      // Networked radios first (they are explicitly configured, so the serial allowlist doesn't apply)
+      for (const address of this.getTcpRadios()) {
+        if (!this.isPortInUse(address)) {
+          console.log(`🔌 Auto-connecting to ${address} (TCP radio)...`);
+          await this.connectRadio(null, address, 'meshtastic');
+        }
+      }
+
       const allow = getSerialAllowlist();
       if (allow.length > 0) {
         for (const p of allow) {
@@ -4161,6 +4200,12 @@ class MeshtasticBridgeServer {
       if (result.ok) console.log(`🔔 ${event} alert sent for ${from}`);
       else console.error(`⚠️  ${event} alert for ${from} failed: ${result.error}`);
     });
+  }
+
+  /** Configured networked radios: bridge-config.json "tcpRadios" + BRIDGE_TCP_RADIOS, as tcp://host:port */
+  getTcpRadios() {
+    const fromEnv = (process.env.BRIDGE_TCP_RADIOS || '').split(',').map(s => s.trim()).filter(Boolean);
+    return [...new Set([...fromEnv, ...this.tcpRadios].map(tcpRadioAddress).filter(Boolean))];
   }
 
   /**

@@ -171,6 +171,7 @@ npm run production                 # build + start, UI and WebSocket on port 888
 | Variable | Default | Meaning |
 |---|---|---|
 | `BRIDGE_PORT` | `8888` | HTTP + WebSocket port. If it is taken the server tries 9080, 7080, 8765, … |
+| `BRIDGE_TCP_RADIOS` | (unset) | Comma-separated `host:port` of networked radios (Meshtastic TCP API, default port 4403): WiFi/Ethernet radios, meshtasticd, or the radio agent below. Also `tcpRadios` in `bridge-config.json` |
 | `BRIDGE_SERIAL_PORTS` | (unset) | Comma-separated serial ports (ideally `/dev/serial/by-id/...`) the server may open. Unset: every USB/ACM port that isn't excluded in the UI |
 | `AUTO_CONNECT` | `true` | `false` stops the server from auto-connecting radios (connect from Devices instead) |
 | `BRIDGE_DATA_DIR` | `bridge-server/data` | Where the node database and message history are saved |
@@ -203,6 +204,32 @@ How it behaves on small machines:
 - The model is **kept loaded for 24 hours** between questions (`keep_alive`; Ollama's own default is 5 minutes) and **warmed up** when the bridge starts, when the assistant is enabled and when the model is changed, so the first question doesn't pay the load time.
 - If Ollama isn't up yet when the bridge starts (e.g. right after a reboot), the assistant stays enabled: `#ai` answers once Ollama is running. A failed check no longer switches the assistant off in `bridge-config.json`.
 - The model, endpoint, keep-alive and timeout chosen in the dashboard are saved in `bridge-config.json` (`aiModel`, `aiEndpoint`, `aiKeepAlive`, `aiTimeout`).
+
+### Two radios on two presets, and radios on other machines
+
+One bridge can use several radios and forwards text between them on channels with the same
+PSK (the LoRa preset doesn't matter). So a radio on LONG_MODERATE and one on LONG_FAST on the
+same bridge join the two meshes, including the default channel unless "disable public channel"
+is on.
+
+The radios don't have to be plugged into the bridge's machine:
+
+- **WiFi/Ethernet Meshtastic radios and meshtasticd** serve the Meshtastic TCP API on port 4403. Add them as `tcpRadios: ["192.168.1.50:4403"]` in `bridge-config.json` or `BRIDGE_TCP_RADIOS=192.168.1.50:4403`.
+- **A USB radio on another machine**: run the **radio agent** there. It serves that radio's stream over TCP (same framing as port 4403), so the bridge connects to it like to a WiFi radio:
+
+  ```bash
+  # On the machine with the USB radio (needs this repo + npm install there)
+  scripts/write-agent-service.sh --serial /dev/serial/by-id/usb-...-if00 \
+      --listen <this machine's LAN IP>:4403 --allow <bridge IP> --print   # check
+  sudo scripts/write-agent-service.sh --serial ... --listen ... --allow ...
+  sudo systemctl enable --now mesh-radio-agent
+
+  # On the bridge: BRIDGE_TCP_RADIOS=<agent machine IP>:4403 (or tcpRadios in bridge-config.json)
+  ```
+
+  The agent listens on one LAN address only (it refuses `0.0.0.0`), lets in only the IPs in `--allow`, and serves one client at a time. There is no other authentication: whoever can connect controls the radio, so list only the bridge.
+
+The bridge reconnects networked radios automatically (every 30 s) after a network drop or an agent restart. TCP radios are not subject to `BRIDGE_SERIAL_PORTS` (they are configured explicitly), and only configured ones can be connected.
 
 ### Store-and-forward (`#msg` and the Mailbox)
 
@@ -278,6 +305,7 @@ Integrations → MQTT: broker URL, credentials, topic prefix, QoS, retain. Test 
   "alertWebhook": { "enabled": true, "url": "http://homeassistant.local:8123/api/webhook/…", "format": "json",
                     "onDirectMessage": true, "onSos": true, "includeText": true },
   "excludedPorts": ["/dev/serial/by-id/usb-...-if00"],
+  "tcpRadios": ["192.168.1.50:4403"],
   "disablePublicChannel": true
 }
 ```
