@@ -1,311 +1,124 @@
 ================================================================================
-MESH BRIDGE GUI - RADIO IMPLEMENTATION QUICK REFERENCE
+MESH BRIDGE - QUICK REFERENCE (Alpha 25.12)
 ================================================================================
 
-CURRENT STATUS: Meshtastic-only (single protocol support)
+Meshtastic-only relay station: a Node.js bridge server talks to radios over USB
+serial (or Bluetooth) and serves a React dashboard + WebSocket API on ONE port.
 
-KEY FACTS:
-- Frontend: React/TypeScript PWA (protocol-agnostic)
-- Backend: Node.js bridge server (protocol-specific)
-- Connection: USB Serial via WebSocket
-- UI: Generic radio display + Meshtastic-specific features
-- Forwarding: Smart channel matching (PSK+name based)
-- Features: Commands, AI, Email/Discord notifications (all protocol-independent)
+  Dashboard + WebSocket   http://<host>:8888      (BRIDGE_PORT; plain HTTP, no login)
+  Dev UI (Vite)           http://localhost:5173   (npm run start; talks to :8888)
+  systemd unit            mesh-bridge.service     (the only unit name)
+  Node.js                 20 or newer (22 recommended)
 
 ================================================================================
-CRITICAL FILES FOR RADIO SUPPORT
+EVERYDAY COMMANDS
 ================================================================================
 
-TYPE DEFINITIONS:
-  /home/user/Mesh-Bridge-GUI/src/renderer/types.ts
-    Lines 1-21:    Radio interface (add 'protocol' field here)
-    Lines 23-37:   BridgeConfig interface (generic, reusable)
-    Lines 39-54:   Message interface (add protocol field)
-    
-  MISSING: RadioType enum, protocol-specific interfaces
+  npm install                     install dependencies
+  npm run build                   type check + build dashboard into dist/
+  npm run start                   bridge server + Vite dev UI
+  npm run bridge                  bridge server only
+  npm run production              build, then serve on 8888
+  npx tsc --noEmit                type check only
+  node --check bridge-server/index.mjs    syntax check after a server edit
 
-BACKEND/BRIDGE SERVER (MOST IMPORTANT):
-  /home/user/Mesh-Bridge-GUI/bridge-server/index.mjs (2114 lines)
-    Lines 1-100:      Imports and configuration (HARDCODED MESHTASTIC)
-    Lines 31-128:     MeshtasticBridgeServer constructor
-    Lines 415-575:    connectRadio() - CHANGE THIS FOR MULTI-PROTOCOL
-    Lines 606-693:    handleMessagePacket() - mostly protocol-independent
-    Lines 1415-1524:  forwardToOtherRadios() - smart channel matching logic
-    Lines 278-363:    handleClientMessage() - WebSocket message routing
-
-FRONTEND UI:
-  /home/user/Mesh-Bridge-GUI/src/renderer/App.tsx
-    Lines 42-55:      handleConnectRadio() - add protocol selector here
-    
-  /home/user/Mesh-Bridge-GUI/src/renderer/components/RadioList.tsx
-    Lines 1-177:      Generic radio display (minimal changes needed)
-    
-  /home/user/Mesh-Bridge-GUI/src/renderer/components/Dashboard.tsx
-    Fully generic - no protocol-specific code
-
-STATE MANAGEMENT:
-  /home/user/Mesh-Bridge-GUI/src/renderer/store/useStore.ts
-    Lines 152-180:    scanAndConnectRadio() - update to pass protocol
-    
-COMMUNICATION:
-  /home/user/Mesh-Bridge-GUI/src/renderer/lib/webSocketManager.ts
-    Lines 344-366:    scanForRadios() - generic serial port listing
-    Lines 371-402:    connectRadio() - update to pass protocol
-
-DEPENDENCIES:
-  /home/user/Mesh-Bridge-GUI/package.json
-    Lines 27-29:      @meshtastic libraries (need to add others)
+  sudo npm run service:install    install/refresh mesh-bridge.service
+  scripts/write-service.sh --print        show the unit, change nothing
+  sudo scripts/write-service.sh --port 8888 --serial-ports /dev/serial/by-id/...
+  sudo systemctl restart mesh-bridge
+  sudo systemctl status mesh-bridge
+  sudo journalctl -u mesh-bridge -f
 
 ================================================================================
-WHAT TO MODIFY FOR MULTI-PROTOCOL SUPPORT
+ENVIRONMENT VARIABLES
 ================================================================================
 
-PRIORITY ORDER (Effort = Time Estimate):
-
-1. TYPE SYSTEM (EASY - 30 mins)
-   File: src/renderer/types.ts
-   Action: Add RadioProtocol type, extend Radio interface
-   
-2. BACKEND ARCHITECTURE (HARD - 3-4 hours)
-   File: bridge-server/index.mjs
-   Action: Extract to protocol plugins, create IRadioProtocol base class
-   
-3. CONNECTION FLOW (MEDIUM - 1-2 hours)
-   Files: src/renderer/App.tsx, src/renderer/store/useStore.ts
-   Action: Add protocol selection, pass to backend
-   
-4. WEBSOCKET PROTOCOL (EASY - 30 mins)
-   File: bridge-server/index.mjs
-   Action: Add protocol field to connect/radio-connected messages
-   
-5. UI DISPLAY (EASY - 1 hour)
-   Files: src/renderer/components/RadioList.tsx
-   Action: Show protocol type, protocol-specific fields
-   
-6. PROTOCOL IMPLEMENTATIONS (VARIES - 4-6 hours per protocol)
-   Files: bridge-server/protocols/*.js (NEW)
-   Action: Create MeshtasticProtocol, ReticulumProtocol, RNodeProtocol, etc.
-
-TOTAL ESTIMATED EFFORT: 10-15 hours for all 4 protocols
+  BRIDGE_PORT          8888   HTTP + WebSocket port (falls back to 9080, 7080, ...)
+  BRIDGE_SERIAL_PORTS  unset  comma-separated serial ports the server may open
+                              (use /dev/serial/by-id/...; unset = all USB/ACM
+                              ports not excluded in the UI)
+  AUTO_CONNECT         true   false = no automatic radio connection
+  BRIDGE_DATA_DIR      bridge-server/data   node database + message history
+  HTTPS_PROXY          unset  proxy for outgoing web requests
 
 ================================================================================
-KEY CODE PATTERNS TO UNDERSTAND
+FILES
 ================================================================================
 
-MESHTASTIC CONNECTION:
-  const transport = await TransportNodeSerial.create(portPath, 115200);
-  const device = new MeshDevice(transport);
-  await device.configure();
-  device.events.onMessagePacket.subscribe((packet) => { ... });
-
-PROTOCOL-INDEPENDENT MESSAGE HANDLING:
-  const message = {
-    id: packet.id,
-    timestamp: packet.rxTime,
-    from: packet.from,
-    to: packet.to,
-    text: packet.text,          ← Each protocol must provide this
-    radioId: radioId,
-    forwarded: false
-  };
-
-CHANNEL MATCHING (Meshtastic-specific):
-  const channelsMatch = (ch1, ch2) => 
-    ch1.psk === ch2.psk && ch1.name === ch2.name;
-
-MESSAGE FORWARDING (Protocol-independent):
-  For each other radio:
-    Find matching channel on target radio
-    Send message to that channel
-
-WEBSOCKET MESSAGES (Add protocol field):
-  Server → Client: { type: 'radio-connected', radio: { ..., protocol } }
-  Client → Server: { type: 'connect', port: '...', protocol: 'meshtastic' }
+  bridge-server/index.mjs          server: radios, forwarding, commands, WS API
+  bridge-server/store.mjs          node database + message history (on disk)
+  bridge-server/alerts.mjs         phone alert webhook
+  bridge-server/protocols/         MeshtasticProtocol (serial), BluetoothProtocol
+  bridge-server/bridge-config.json settings from the UI (SECRETS: keep private)
+  bridge-server/data/              nodes.json, messages.json (runtime)
+  deploy/mesh-bridge.service.in    systemd unit template
+  scripts/write-service.sh         fills in the template, checks Node + modules
+  src/renderer/App.tsx             app shell (sidebar on desktop, MobileNav < 1024 px)
+  src/renderer/components/navigation/tabRoutes.tsx   views (lazy-loaded)
+  src/renderer/lib/webSocketManager.ts               WebSocket client
+  src/renderer/store/useStore.ts                     dashboard state (zustand)
 
 ================================================================================
-WHAT'S ALREADY WORKING FOR ALL PROTOCOLS
+DASHBOARD VIEWS
 ================================================================================
 
-These features are 100% protocol-independent:
-
-- Dashboard display (statistics, messages, uptime)
-- Message history and caching
-- Message deduplication and loop prevention
-- Forwarding logic (once channels are identified)
-- Command system (#ping, #help, #status, etc.) ← WORKS WITHOUT CHANGES
-- AI assistant integration ← WORKS WITHOUT CHANGES
-- Email/Discord notifications ← WORKS WITHOUT CHANGES
-- Web UI (Dashboard, Radio List, Configuration, etc.)
-- Statistics collection (messages sent/received, errors)
-- Log viewer and monitoring
-- WebSocket communication layer
-
-Just provide:
-  1. Protocol handler that connects to device
-  2. Event emitter that sends normalized packets
-  3. Method to send text messages
-  4. Channel/destination list
-  
-And EVERYTHING else works!
+  Dashboard, Devices, Nodes, Messages, Map, TAK, Site Planner, Network Health,
+  Topology, Emergency Response, Bridge Configuration, Integrations
+  (Phone Alerts, AI Assistant, Ollama Installer, Email & Discord, MQTT,
+  Advertisement Bot), System & Logs.
+  Phones: bottom tabs Home / Messages / Nodes / Map, everything else under More.
+  The open view is in the URL hash, e.g. http://<host>:8888/#/topology
 
 ================================================================================
-RETICULUM-SPECIFIC NOTES
+MESH COMMANDS (send from a radio)
 ================================================================================
 
-No Channels:
-  Meshtastic: channels[0], channels[1], channels[2], ...
-  Reticulum: destinations via destination hash
-  
-  Solution: Store destinations as "channel"-like concept
-           Use destinationHash as channel identifier
-
-Message Format:
-  Meshtastic: portnum=TEXT_MESSAGE_APP, payload=bytes
-  Reticulum: Announce + link-based messaging
-  
-  Solution: Convert Reticulum packets to Message interface
-           portnum=1 (normalized)
-
-Configuration:
-  Meshtastic: device.configure() - reads from device
-  Reticulum: .rns files - reads from filesystem
-  
-  Solution: Read config from portPath + "/../.rns" files
+  #ping #help #status #time #uptime #version #radios #channels #stats #nodes
+  #weather [place]  #forecast [place]  #alerts / #nws
+  #ai [question] / #ask [question]     (Ollama, 3 per minute per user;
+                                        60 s timeout, model kept loaded 24 h)
+  #email [msg]  #discord [msg]  #notify [msg]
+  Rate limit: 10 commands per minute per user. Unknown commands are ignored.
+  "#sos" anywhere in a text = emergency handling + phone alert.
 
 ================================================================================
-RNODE-SPECIFIC NOTES
+WEBSOCKET MESSAGES (selection)
 ================================================================================
 
-Simpler Serial Protocol:
-  No configuration device
-  Raw packet format simpler than Meshtastic
-  
-  Solution: Parse raw packets directly
-           Extract message from payload bytes
+  Server -> client on connect:
+    history          message history (server store)
+    nodes-snapshot   node database (server store)
+    radios           connected radios
+    bridge-info      startTime, autoConnect, lastAutoScan
+  Live: message, node-info, radio-connected/-updated/-disconnected, auto-scan
 
-Frequencies/Bandwidth:
-  Stored in device ROM
-  Accessed via serial protocol
-  
-  Solution: Read via serial command
-           Display in UI as device properties
-
-Text Extraction:
-  Messages are raw bytes
-  Must decode UTF-8 carefully
-  
-  Solution: Try UTF-8 decode with error handling
-           Mark binary messages separately
+  Client -> server:
+    send-text        { radioId, text, channel, destination? }  destination =
+                     node number or "!a1b2c3d4" for a direct message
+    list-ports, connect, disconnect      (honour BRIDGE_SERIAL_PORTS)
+    alerts-get-config, alerts-set-config, alerts-test
 
 ================================================================================
-MESH CORE-SPECIFIC NOTES
+CHECKS
 ================================================================================
 
-Abstraction Layer:
-  Mesh Core coordinates multiple protocols
-  Can route between RNode, Meshtastic, Reticulum
-  
-  Solution: Create MeshCoreProtocol that:
-           - Detects which sub-protocol is active
-           - Delegates connection/messaging
-           - Translates messages
-
-Configuration:
-  JSON-based config files
-  Specifies which protocols to enable
-  
-  Solution: Read config.json from portPath
-           Load appropriate sub-protocols
-
-Cross-Protocol Routing:
-  Messages can originate from any protocol
-  Must forward to correct target protocol
-  
-  Solution: Store protocol type with each radio
-           Use protocol when forwarding
+  Radio working:   journalctl -u mesh-bridge | grep "configured:"
+                   -> configured: <long name> (!<node id>)
+  0/1 radios for up to ~1 minute after a restart is normal; mesh commands
+  sent in that window get no reply ("Device not connected").
+  AI model choice is not saved: it is llama3.2:1b again after a restart.
+  Who holds a port: sudo fuser -v /dev/ttyACM0
+  Store loaded:    log line "Mesh store: <n> node(s), <m> message(s) from <dir>"
+  Alert sent:      log line "direct_message alert sent for !xxxxxxxx"
 
 ================================================================================
-TESTING STRATEGY
+MORE
 ================================================================================
 
-1. Test Meshtastic refactor (no functional change)
-   - Existing tests should pass
-   - Manual test with real device
-   
-2. Test Reticulum support
-   - Unit tests for protocol handler
-   - Integration test with Reticulum node
-   
-3. Test multi-protocol scenario
-   - 1 Meshtastic + 1 Reticulum device
-   - Send message on each
-   - Verify both receive forwarded messages
-   
-4. Test edge cases
-   - Device disconnection
-   - Serial port errors
-   - Message timing issues
-   - Protocol switching
+  README.md        features, setup, configuration, troubleshooting
+  DEPLOYMENT.md    service install, ports, data, updating, security
+  CHANGELOG.md     release notes
+  ROADMAP.md       what's done and planned
+  Meshtastic docs: https://meshtastic.org/docs/
 
-================================================================================
-DEPENDENCIES TO ADD
-================================================================================
-
-Reticulum:
-  npm install rns  (if available)
-  OR: Find Node.js bindings
-  Research: https://github.com/markqvist/Reticulum
-
-RNode:
-  npm install rnode-protocol  (if exists)
-  OR: Implement from serial protocol spec
-  Research: https://github.com/markqvist/RNode_Firmware
-
-Mesh Core:
-  npm install mesh-core  (if available)
-  Research: https://github.com/mesh-core/...
-
-================================================================================
-DEPLOYMENT CONSIDERATIONS
-================================================================================
-
-Single vs Multi-Protocol:
-  User should be able to:
-  - Auto-detect protocol (try each one)
-  - Manually select protocol
-  - Configure protocol settings
-  
-System Service:
-  Each protocol may have different requirements
-  Store protocol in service config: /etc/meshtastic-bridge/radios.json
-  
-Performance:
-  Polling rates differ by protocol
-  Adjust heartbeat/keepalive per protocol
-  
-Backward Compatibility:
-  Ensure Meshtastic continues working without UI changes
-  Only require protocol selection for new protocols
-
-================================================================================
-USEFUL RESOURCES
-================================================================================
-
-Meshtastic (existing):
-  /home/user/Mesh-Bridge-GUI/bridge-server/index.mjs
-  
-Protocol Comparison:
-  /home/user/Mesh-Bridge-GUI/PROTOCOL_COMPARISON.md
-  
-Architecture Analysis:
-  /home/user/Mesh-Bridge-GUI/RADIO_ARCHITECTURE_ANALYSIS.md
-  
-Integration Guide:
-  /home/user/Mesh-Bridge-GUI/RADIO_INTEGRATION_GUIDE.md
-
-Official Documentation:
-  Meshtastic: https://meshtastic.org/docs/
-  Reticulum: https://reticulum.network/
-  RNode: https://unsigned.io/rnode/
-  
 ================================================================================

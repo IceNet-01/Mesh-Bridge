@@ -24,6 +24,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Modules page now displays settings instead of being non-functional
 - Channel configurations now persist and reflect current radio state
 
+## [0.25.12] - 2026-12-10 (Alpha 25.12)
+
+Pull requests #74–#83.
+
+### Added
+- **Phone layout** (#75): below 1024 px a top bar, bottom tab bar (Home, Messages, Nodes, Map, More) and a "More" sheet replace the sidebar; messages and nodes become cards; the message composer sits above the tabs; 44 px tap targets; iPhone safe areas; no horizontal scrolling at 375-430 px. Add to Home Screen: `apple-mobile-web-app-*` meta, apple-touch-icon, and the manifest icons that were referenced but missing. The open view is kept in the URL hash (`#/messages`).
+- **Server-side node database and message history** (#76): `bridge-server/store.mjs` keeps nodes (180 days) and messages (last 1000, 7 days) in `bridge-server/data/` (`BRIDGE_DATA_DIR`) and sends them to each dashboard on connect (`history`, `nodes-snapshot`). Sent messages are kept too.
+- **Direct messages and replies** (#77): a "To" picker, Reply on received messages, a DM badge and filter, and a message button on nodes. `send-text` takes an optional `destination`; DMs request an acknowledgement.
+- **Phone alerts** (#80): a direct message to the bridge, `#sos` in a text, or an SOS waypoint is POSTed to one webhook URL (JSON for Home Assistant/Node-RED, or ntfy). Integrations → Phone Alerts with "Send a test alert". The URL is kept on the bridge only.
+- **Topology view** (#82): nodes on rings by hop count, direct links coloured by SNR, node-to-node links from Meshtastic Neighbor Info; hop counts also taken live from packets (`hopStart − hopLimit`).
+- **`BRIDGE_SERIAL_PORTS`** (#74): an allowlist of serial ports the server may open (auto-connect, port list and manual connects).
+- **`scripts/write-service.sh` + `deploy/mesh-bridge.service.in`** (#79): one systemd unit with Node by absolute path, a native-module check before install, `--print`, and a backup of the old unit.
+
+### Changed
+- **Radio auto-connect runs only on the server** (#78): dashboards no longer scan for or connect radios; the sidebar shows the server's auto-connect state and last scan.
+- **Faster first load** (#81): views load on demand and big libraries are split out; first load 314 KB → 87 KB gzipped. A dashboard left open across an update reloads once instead of breaking.
+- `excludedPorts` entries match by resolved device path, so `/dev/serial/by-id/` exclusions survive `ttyACM` renumbering (#74).
+- All installers write `mesh-bridge.service` (Restart=on-failure every 30 s, at most 5 starts in 10 minutes). The old `meshtastic-bridge.service` template is gone (#79).
+- Reboot and Disconnect on a radio card ask for confirmation (#75).
+- The message table shows sender names; message search also matches text and names (#75).
+
+### Fixed
+- The dashboard never showed the message history the server sent on connect (#76).
+- After a dropped connection the dashboard stayed "disconnected" even when data flowed again, and stopped retrying after one failed attempt; it now also reconnects when a phone brings the page back to the foreground (#75).
+- Each open dashboard tried to open an already-connected radio a second time ("Cannot lock port") (#74).
+- `install-service.sh` ran `/usr/bin/npm run bridge`, which picked up whatever Node was on PATH and could crash-loop against modules built for another Node (#79).
+- `meshtastic-bridge.service` killed whatever held port 8080 before every start (#79).
+- No blocking `alert()` popup when the bridge can't be reached; a banner with "Retry now" shows instead (#75).
+- **`#ai` on small CPUs** (#83): the timeout is 60 s (was 15 s), the model is kept loaded for 24 h (`keep_alive`) and warmed up at start-up, on enable and on model change, and a failed Ollama check at start-up no longer saves `aiEnabled=false` (it used to switch the assistant off for good when Ollama started after the bridge).
+
+### Known issues
+- Commands that arrive in the ~60 s after a bridge restart, before the radio has connected, get no reply (`Device not connected`).
+- The AI model chosen in the dashboard isn't saved to `bridge-config.json`; it reverts to `llama3.2:1b` after a restart.
+
 ## [0.25.11.2] - 2024-11-24
 
 ### Added

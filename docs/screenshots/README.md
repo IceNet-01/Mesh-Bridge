@@ -1,34 +1,35 @@
-# Screenshots Directory
+# Screenshots
 
-Place your application screenshots here with the following naming:
+Images used by the main [README](../../README.md). All of them show **made-up demo data**: demo
+nodes, messages and positions served by a test bridge with no real radio attached. No real node
+names, locations or settings appear in them.
 
-- `dashboard.png` - Dashboard view showing radios, messages, and statistics
-- `messages.png` - Message monitor with live feed
-- `network-health.png` - Network health metrics and analysis
-- `emergency.png` - Emergency response and weather alerts
-- `map.png` - Interactive map view with nodes
-- `ai-settings.png` - AI assistant configuration
-- `tactical.png` - TAK tactical view
+| File | View |
+|---|---|
+| `desktop-dashboard.png` | Dashboard (1440 px) |
+| `desktop-messages.png` | Message monitor with direct messages and Reply |
+| `desktop-nodes.png` | Node database |
+| `desktop-topology.png` | Topology, one node selected |
+| `desktop-map.png` | Map |
+| `desktop-network-health.png` | Network health |
+| `desktop-alerts.png` | Integrations → Phone Alerts |
+| `desktop-ai-settings.png` | Integrations → AI Assistant (Ollama) |
+| `desktop-emergency.png` | Emergency response |
+| `desktop-tactical.png` | TAK tactical view |
+| `desktop-devices.png` | Devices |
+| `phone-dashboard.png` | Phone (390 px): Home |
+| `phone-messages.png` | Phone: Messages |
+| `phone-dm-reply.png` | Phone: after tapping Reply (direct message composer) |
+| `phone-nodes.png` | Phone: Nodes |
+| `phone-topology.png` | Phone: Topology |
+| `phone-map.png` | Phone: Map |
+| `phone-more.png` | Phone: the "More" menu with every view |
+| `phone-alerts.png` | Phone: Phone Alerts settings |
 
-## Taking Screenshots
+## Retaking them
 
-1. Run the application: `npm run start`
-2. Open browser to http://localhost:5173
-3. Navigate to each page
-4. Take screenshots (use browser tools or screenshot utility)
-5. Save to this directory with the names listed above
-6. Screenshots will automatically appear in the README
-
-## Image Guidelines
-
-- Format: PNG preferred (smaller file size for GitHub)
-- Resolution: 1920x1080 or similar (will be scaled in README)
-- Compress images to reduce repository size
-- Show realistic data (blur sensitive information if needed)
-
-
-## Mobile (`mobile/`)
-
-Phone (390 px wide, iPhone 14 size) and desktop (1440 px) views of the mobile-friendly layout.
-They use made-up demo data fed through a mocked WebSocket, so no real node names or
-locations appear.
+1. Run a bridge with demo data and no radio access, e.g.
+   `AUTO_CONNECT=false BRIDGE_SERIAL_PORTS=/dev/serial/by-id/none BRIDGE_DATA_DIR=/tmp/demo-data BRIDGE_PORT=8098 node bridge-server/index.mjs`
+   with made-up `nodes.json` / `messages.json` in `/tmp/demo-data`.
+2. Take the shots with a browser at 390 × 844 (device scale 2, touch) for phone and 1440 × 900 for desktop.
+3. Keep names, positions and settings made up; never use a real mesh.

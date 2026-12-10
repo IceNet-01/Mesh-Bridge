@@ -43,7 +43,7 @@ All protocols implement the same interface:
 
 - `async connect()` - Connect to the radio device
 - `async disconnect()` - Disconnect from the radio device
-- `async sendMessage(text, channel, options)` - Send a text message
+- `async sendMessage(text, channel, options)` - Send a text message. `options.destination` (a node number) sends a direct message instead of a channel broadcast; `options.wantAck` asks for an acknowledgement
 - `getNodeInfo()` - Get node information
 - `getChannels()` - Get list of channels/destinations
 - `getStats()` - Get protocol statistics
@@ -56,6 +56,9 @@ All protocols implement the same interface:
 - `nodeInfo` - Node information updated
 - `channels` - Channel/destination list updated
 - `telemetry` - Telemetry data received
+- `node` - A node's catalog entry changed (names, position, telemetry, `hopsAway`, SNR)
+- `neighbor-info` - A Neighbor Info report: `{ from, neighbors: [{ num, snr }] }` (Meshtastic serial)
+- `emergency` - An SOS waypoint was received
 - `error` - Error occurred
 
 ## Creating a New Protocol

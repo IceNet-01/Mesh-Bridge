@@ -1,313 +1,199 @@
 # Production Deployment Guide
 
-This guide explains how to deploy the Mesh Bridge GUI in production mode where the bridge server serves both the web UI and WebSocket API on port 8080.
+In production the bridge server serves both the web dashboard and the WebSocket API on one port,
+**8888** by default (`BRIDGE_PORT`).
 
-## Quick Start
+## Quick start
 
-### 1. Build the Production Version
+```bash
+npm install
+npm run build          # type check + build the dashboard into dist/
+npm run production     # build, then start the server
+# or just start it:  node bridge-server/index.mjs
+```
+
+The server then:
+- serves the dashboard on `http://0.0.0.0:8888` and the WebSocket API on `ws://0.0.0.0:8888`
+- auto-connects Meshtastic radios (`AUTO_CONNECT`, `BRIDGE_SERIAL_PORTS`)
+- keeps its node database and message history in `bridge-server/data/`
+
+## Access
+
+- Locally: `http://localhost:8888`
+- From other devices: `http://<server-ip>:8888` (the startup log lists the LAN URLs; `hostname -I` shows the IP)
+- On a phone: open the URL and use *Add to Home Screen*
+
+The dashboard finds the bridge on its own: it connects its WebSocket to the host and port it was
+loaded from. A different bridge URL can be saved under System & Logs → Bridge Server.
+
+## Deployment options
+
+### Option 1: manual start (testing)
 
 ```bash
 npm run build
+BRIDGE_PORT=8888 node bridge-server/index.mjs
 ```
 
-This compiles TypeScript and builds the React app to the `dist/` directory.
-
-### 2. Start the Production Server
+### Option 2: systemd service (recommended)
 
 ```bash
-npm run production
+sudo npm run service:install        # = sudo ./install-service.sh
 ```
 
-Or simply:
+This writes `/etc/systemd/system/mesh-bridge.service` from `deploy/mesh-bridge.service.in`
+(through `scripts/write-service.sh`), enables it and starts it. The unit:
+- runs the service user's Node **by absolute path** (nvm's default Node if nvm is installed, otherwise the first `node` on PATH)
+- restarts on failure every 30 s, and gives up after 5 failed starts in 10 minutes
+- sets `BRIDGE_PORT` (default 8888) and, if given, `BRIDGE_SERIAL_PORTS`
+- adds the `dialout` group for serial access and logs to the journal
+
+Before writing the unit, `write-service.sh` checks that this Node is 20 or newer and can load the
+native modules in `node_modules` (`serialport` and the ABI-specific Bluetooth module). A
+mismatch (modules built by another Node version) stops the install with an `npm rebuild` hint
+instead of producing a unit that crash-loops.
 
 ```bash
-node bridge-server/index.mjs
-```
-
-The bridge server will:
-- Serve the web UI on `http://0.0.0.0:8080`
-- Provide WebSocket API on `ws://0.0.0.0:8080`
-- Auto-scan and connect to Meshtastic radios
-- Handle all mesh network communications
-
-## Access the Application
-
-### Local Access
-```
-http://localhost:8080
-```
-
-### LAN Access (from other devices)
-```
-http://YOUR_SERVER_IP:8080
-```
-
-Find your server IP:
-```bash
-hostname -I
-# or
-ip addr show
-```
-
-## Production Deployment Options
-
-### Option 1: Manual Start (Testing)
-
-```bash
-# Build latest changes
-npm run build
-
-# Start server
-node bridge-server/index.mjs
-```
-
-### Option 2: Using npm scripts
-
-```bash
-# Build and start in one command
-npm run production
-```
-
-### Option 3: Systemd Service (Recommended for Production)
-
-The project includes systemd service scripts for automatic startup and management.
-
-#### Install the Service
-
-```bash
-sudo npm run service:install
-```
-
-This creates `/etc/systemd/system/mesh-bridge.service` (from `deploy/mesh-bridge.service.in`) that:
-- Starts automatically on boot
-- Restarts on failure, every 30 s, and gives up after 5 failed starts in 10 minutes
-- Runs as the current user, with that user's Node **by absolute path** (nvm's default if nvm is installed)
-- Logs to systemd journal
-
-Before writing the unit, `scripts/write-service.sh` checks that this Node is 20 or newer and
-can load the native modules in `node_modules`. If you later switch Node versions, run
-`npm rebuild` and `sudo scripts/write-service.sh` again. Options (as environment variables for
-the installer, or flags for the script):
-
-```bash
-# Port and an allowlist of radios to auto-connect (stable /dev/serial/by-id/ paths)
+# Port and an allowlist of radios the server may open (stable /dev/serial/by-id/ paths)
 sudo BRIDGE_PORT=8888 BRIDGE_SERIAL_PORTS=/dev/serial/by-id/usb-...-if00 ./install-service.sh
 
-# Just show the unit it would write
+# Show the unit it would write, change nothing
 scripts/write-service.sh --print
+
+# Change the port or allowlist later (backs up the old unit, reloads systemd)
+sudo scripts/write-service.sh --port 9080 --serial-ports /dev/serial/by-id/usb-...-if00
+sudo systemctl restart mesh-bridge
 ```
 
-#### Service Management Commands
+`scripts/install.sh` does the whole setup (Node 22 via nvm if needed, `npm install`, build,
+the same unit). Older versions installed a second unit named `meshtastic-bridge.service`; if
+one is still on your system, remove it with `sudo systemctl disable --now meshtastic-bridge`
+and delete `/etc/systemd/system/meshtastic-bridge.service`.
+
+#### Service management
 
 ```bash
-# Start the service
-sudo npm run service:start
-
-# Stop the service
+sudo npm run service:status      # systemctl status mesh-bridge
+sudo npm run service:restart     # systemctl restart mesh-bridge
+sudo npm run service:logs        # journalctl -u mesh-bridge -f
 sudo npm run service:stop
-
-# Restart the service
-sudo npm run service:restart
-
-# Check status
-sudo npm run service:status
-
-# View logs
-sudo npm run service:logs
-
-# Enable auto-start on boot
-sudo npm run service:enable
-
-# Disable auto-start
+sudo npm run service:start
+sudo npm run service:enable      # start on boot
 sudo npm run service:disable
-
-# Uninstall service
 sudo npm run service:uninstall
 ```
 
-### Option 4: Docker (Future Enhancement)
+After a restart the radio needs up to about a minute to finish its configuration; until then
+the dashboard shows 0/1 radios.
 
-Docker support is planned for future releases.
+### Option 3: Docker
 
-## Port Configuration
+Not available yet.
 
-By default, the bridge server runs on port 8080. To change this:
+## Port
 
-```bash
-# Set custom port via environment variable
-BRIDGE_PORT=3000 node bridge-server/index.mjs
-```
-
-Make sure to update firewall rules if changing the port.
-
-## Firewall Configuration
-
-If you want LAN access, ensure port 8080 is open:
-
-### Ubuntu/Debian (ufw)
-```bash
-sudo ufw allow 8080/tcp
-```
-
-### CentOS/RHEL (firewalld)
-```bash
-sudo firewall-cmd --permanent --add-port=8080/tcp
-sudo firewall-cmd --reload
-```
-
-## Network Configuration
-
-The bridge server binds to `0.0.0.0` by default, making it accessible on all network interfaces.
-
-### For Local-Only Access
-If you only want localhost access, modify `bridge-server/index.mjs`:
-
-```javascript
-const port = process.env.BRIDGE_PORT || 8080;
-const host = process.env.BRIDGE_HOST || 'localhost'; // Changed from '0.0.0.0'
-```
-
-Then restart the server.
-
-## Auto-Discovery Feature
-
-The web UI automatically detects the bridge server:
-
-- **Same-device access** (`http://localhost:8080`): Auto-connects to `ws://localhost:8080`
-- **LAN access** (`http://192.168.1.100:8080`): Auto-connects to `ws://192.168.1.100:8080`
-- **Manual override**: Use Settings → Server tab to configure custom URL
-
-No configuration needed for typical deployments!
-
-## Updating the Application
-
-When you make changes or pull updates:
+Default **8888**. Set `BRIDGE_PORT` (in the unit: `sudo scripts/write-service.sh --port <port>`).
+If the port is taken, the server tries 9080, 7080, 8765, 9090, 7777, 8889, 9081 in turn and logs
+which one it used. Open the port in the firewall for LAN access:
 
 ```bash
-# Pull latest changes
-git pull origin main
+sudo ufw allow 8888/tcp                                     # Ubuntu/Debian
+sudo firewall-cmd --permanent --add-port=8888/tcp && sudo firewall-cmd --reload   # Fedora/RHEL
+```
 
-# Install any new dependencies
-npm install
+The server always listens on all interfaces (`0.0.0.0`). To keep it local-only, block the port
+in the firewall.
 
-# Rebuild the application
+## Radios
+
+- **Allowlist:** with `BRIDGE_SERIAL_PORTS` set, the server opens only those ports: for auto-connect, for the Devices page and for manual connects. Use it when other software owns some serial devices (an RNode, a GPS, another radio).
+- **Excluded ports:** Devices → Port Exclusion keeps the server away from listed ports. By-id paths keep matching after `ttyACM` numbers change.
+- Auto-connect runs only on the server (every 30 s); dashboards never open radios.
+- The service user needs the `dialout` group.
+
+## Data and configuration
+
+| Path | Contents |
+|---|---|
+| `bridge-server/bridge-config.json` | All settings saved from the dashboard. Contains passwords, tokens and the alert webhook URL: keep it private (`chmod 600`) |
+| `bridge-server/data/nodes.json` | Node database (180-day retention) |
+| `bridge-server/data/messages.json` | Message history (last 1000, 7 days) |
+
+`BRIDGE_DATA_DIR` moves the data folder. To reset the node database or history, stop the
+service, move the files away and start it again.
+
+## Updating
+
+```bash
+cd /path/to/Mesh-Bridge
+git pull origin Mesh-Bridge-Alpha-25.12.09
+npm install                 # only needed when package.json changed
 npm run build
-
-# Restart the service (if using systemd)
-sudo npm run service:restart
+sudo systemctl restart mesh-bridge
 ```
 
-Or if running manually:
-```bash
-# Stop the current server (Ctrl+C)
-# Then rebuild and restart
-npm run production
-```
+Before updating a deployment you care about, back up the folder (without `node_modules`) and
+`bridge-config.json`. If you switched Node versions, run `npm rebuild` and
+`sudo scripts/write-service.sh` before restarting.
 
-## Production Checklist
-
-- [ ] Built the latest version with `npm run build`
-- [ ] Tested local access at `http://localhost:8080`
-- [ ] Tested LAN access from another device
-- [ ] Configured firewall if needed
-- [ ] Set up systemd service for auto-start
-- [ ] Enabled service with `sudo npm run service:enable`
-- [ ] Verified radios are auto-detected and connected
-- [ ] Checked logs with `sudo npm run service:logs`
-
-## Troubleshooting
-
-### Web UI shows blank screen
-1. Check if dist/ directory exists: `ls -la dist/`
-2. Rebuild: `npm run build`
-3. Restart server
-
-### Cannot connect from other devices
-1. Verify firewall allows port 8080
-2. Check server is binding to `0.0.0.0` (check startup logs)
-3. Ensure both devices are on same network
-4. Try accessing via IP address instead of hostname
-
-### WebSocket connection fails
-1. Check bridge server logs
-2. Verify port 8080 is not blocked
-3. Try manual configuration in Settings → Server
-
-### Service won't start
-```bash
-# Check service status
-sudo systemctl status mesh-bridge
-
-# View detailed logs
-sudo journalctl -u mesh-bridge -n 50
-
-# Check for port conflicts
-sudo lsof -i:8080
-```
-
-## Performance Tips
-
-### Build Optimization
-The production build includes:
-- Code minification
-- Tree shaking
-- PWA service worker
-- Asset optimization
-
-### Memory Usage
-The bridge server is lightweight. For systems with limited RAM:
-- Close unnecessary tabs/apps
-- Monitor with: `top` or `htop`
-
-### Radio Management
-- Limit connected radios to what you actually need
-- Use appropriate message retention settings
-- Clean old nodes/messages periodically
-
-## Environment Variables
-
-Supported environment variables:
+## Environment variables
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `BRIDGE_PORT` | `8080` | Server port |
-| `BRIDGE_HOST` | `0.0.0.0` | Bind address |
-| `AUTO_CONNECT` | `true` | Auto-connect to radios |
-| `NODE_ENV` | `production` | Node environment |
+| `BRIDGE_PORT` | `8888` | HTTP + WebSocket port (falls back to the next free port in the list above) |
+| `BRIDGE_SERIAL_PORTS` | unset | Comma-separated serial ports the server may open; unset = every USB/ACM port not excluded |
+| `AUTO_CONNECT` | `true` | `false` disables automatic radio connection |
+| `BRIDGE_DATA_DIR` | `bridge-server/data` | Node database + message history folder |
+| `HTTPS_PROXY` | unset | Proxy for outgoing web requests |
+| `NODE_ENV` | `production` (in the unit) | Node environment |
 
 Example:
 ```bash
-BRIDGE_PORT=3000 AUTO_CONNECT=false node bridge-server/index.mjs
+BRIDGE_PORT=9080 AUTO_CONNECT=false node bridge-server/index.mjs
 ```
 
-## Support
+## Production checklist
 
-For issues or questions:
-- Check logs: `sudo npm run service:logs`
-- Open an issue on GitHub
-- Review the main README.md
+- [ ] `npm run build` done for the current version
+- [ ] Service installed with `sudo npm run service:install` (unit shows Node by absolute path)
+- [ ] `BRIDGE_SERIAL_PORTS` set if other programs use serial devices on this machine
+- [ ] Dashboard opens at `http://localhost:8888` and from another device
+- [ ] Radio shows `configured: <name> (!<node id>)` in `journalctl -u mesh-bridge`
+- [ ] `bridge-config.json` is private (`chmod 600`)
+- [ ] Optional: phone alerts set up and "Send a test alert" works
 
-## Security Considerations
+## Troubleshooting
 
-### Local Network Only
-By default, the bridge server is accessible on your local network. For internet exposure:
-- Use a reverse proxy (nginx, Caddy)
-- Enable HTTPS/TLS
-- Implement authentication
-- Use a VPN for remote access
+### Web UI shows a blank screen
+Check `dist/` exists (`ls dist/`); rebuild with `npm run build`; restart.
 
-### Firewall Best Practices
-- Only open port 8080 on trusted networks
-- Use firewall rules to restrict access
-- Monitor access logs
+### Can't connect from other devices
+Check the firewall allows the port, the log shows the server listening on `0.0.0.0`, and both
+devices are on the same network or VPN.
 
-## Next Steps
+### WebSocket connection fails
+Check the server log and the port. If you saved a custom bridge URL in the dashboard, clear it
+(System & Logs → Bridge Server).
 
-After deployment:
-1. Connect your Meshtastic radios
-2. Configure bridge settings in the web UI
-3. Monitor the Network Health dashboard
-4. Set up any desired integrations (AI, MQTT, etc.)
-5. Configure notifications if needed
+### Service won't start
+```bash
+sudo systemctl status mesh-bridge
+sudo journalctl -u mesh-bridge -n 50
+sudo ss -ltnp | grep :8888        # who holds the port
+```
+`NODE_MODULE_VERSION` errors: `node_modules` was built by another Node. Run `npm rebuild` with
+the unit's Node, then `sudo scripts/write-service.sh`. After 5 failed starts in 10 minutes
+systemd stops retrying: fix the cause, then `sudo systemctl reset-failed mesh-bridge && sudo systemctl start mesh-bridge`.
 
-Enjoy your Mesh Bridge relay station!
+## Security
+
+The dashboard is plain HTTP with **no login**: anyone who can reach the port can use it, send
+messages and change settings. Keep it on a trusted LAN or behind a VPN. For internet access use
+a reverse proxy (nginx, Caddy) with TLS and authentication. Restrict the port with firewall rules.
+
+## Next steps
+
+1. Connect your radios and check them under Devices
+2. Configure bridging in Bridge Configuration
+3. Set up integrations (AI, email, Discord, MQTT) and phone alerts
+4. Watch Network Health and Topology
