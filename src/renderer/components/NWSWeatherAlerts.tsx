@@ -4,7 +4,6 @@ import {
   fetchAlertsByPoint,
   fetchAlertsByState,
   WeatherAlert,
-  shouldAutoBroadcast,
   formatAlertForBroadcast,
   getAlertEmoji,
   getAlertColor,
@@ -20,7 +19,6 @@ const STORAGE_KEY = 'nws-weather-settings';
 
 interface NWSSettings {
   enabled: boolean;
-  autoBroadcast: boolean;
   monitorLocation: 'state' | 'coords';
   selectedState: string;
   latitude: string;
@@ -28,9 +26,10 @@ interface NWSSettings {
   updateInterval: number;
 }
 
+// This viewer only shows alerts in this browser. Broadcasting to the mesh is done by the bridge
+// server ("Automatic alerts"), so it happens once, whether or not a dashboard is open.
 const defaultSettings: NWSSettings = {
-  enabled: true,
-  autoBroadcast: true,
+  enabled: false,
   monitorLocation: 'state',
   selectedState: 'CA',
   latitude: '37.7749',
@@ -55,7 +54,6 @@ export default function NWSWeatherAlerts({ radios, onSendMessage }: NWSWeatherAl
   const [weatherAlerts, setWeatherAlerts] = useState<WeatherAlert[]>([]);
   const [lastWeatherCheck, setLastWeatherCheck] = useState<Date | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
-  const [broadcastedAlerts, setBroadcastedAlerts] = useState<Set<string>>(new Set());
   const [selectedAlert, setSelectedAlert] = useState<string | null>(null);
 
   // Save settings to localStorage whenever they change
@@ -63,24 +61,6 @@ export default function NWSWeatherAlerts({ radios, onSendMessage }: NWSWeatherAl
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
   }, [settings]);
 
-  // Play alert sound
-  const playAlert = () => {
-    const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-    const oscillator = audioContext.createOscillator();
-    const gainNode = audioContext.createGain();
-
-    oscillator.connect(gainNode);
-    gainNode.connect(audioContext.destination);
-
-    oscillator.frequency.value = 800;
-    oscillator.type = 'sine';
-
-    gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
-    gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5);
-
-    oscillator.start(audioContext.currentTime);
-    oscillator.stop(audioContext.currentTime + 0.5);
-  };
 
   // Fetch weather alerts
   const fetchWeatherAlerts = async () => {
@@ -101,17 +81,6 @@ export default function NWSWeatherAlerts({ radios, onSendMessage }: NWSWeatherAl
       setWeatherAlerts(response.alerts);
       setLastWeatherCheck(new Date());
 
-      // Auto-broadcast severe alerts
-      if (settings.autoBroadcast && radios.length > 0) {
-        response.alerts.forEach(alert => {
-          if (shouldAutoBroadcast(alert) && !broadcastedAlerts.has(alert.id)) {
-            const message = formatAlertForBroadcast(alert);
-            onSendMessage(radios[0].id, message, 0);
-            setBroadcastedAlerts(prev => new Set([...prev, alert.id]));
-            playAlert();
-          }
-        });
-      }
     } catch (error) {
       console.error('Error fetching weather alerts:', error);
     } finally {
@@ -127,14 +96,13 @@ export default function NWSWeatherAlerts({ radios, onSendMessage }: NWSWeatherAl
     const interval = setInterval(fetchWeatherAlerts, settings.updateInterval * 60 * 1000);
 
     return () => clearInterval(interval);
-  }, [settings.enabled, settings.monitorLocation, settings.selectedState, settings.latitude, settings.longitude, settings.updateInterval, broadcastedAlerts, radios, settings.autoBroadcast]);
+  }, [settings.enabled, settings.monitorLocation, settings.selectedState, settings.latitude, settings.longitude, settings.updateInterval]);
 
   // Broadcast weather alert
   const broadcastWeatherAlert = (alert: WeatherAlert) => {
     if (radios.length === 0) return;
     const message = formatAlertForBroadcast(alert);
     onSendMessage(radios[0].id, message, 0);
-    setBroadcastedAlerts(prev => new Set([...prev, alert.id]));
   };
 
   // Get time until alert expires
@@ -210,9 +178,9 @@ export default function NWSWeatherAlerts({ radios, onSendMessage }: NWSWeatherAl
         </div>
 
         <div className="card bg-green-500/10 border border-green-500/30">
-          <div className="text-sm text-green-300">Auto-Broadcast</div>
+          <div className="text-sm text-green-300">Broadcasting</div>
           <div className="text-2xl font-bold text-green-400">
-            {settings.autoBroadcast ? 'Enabled' : 'Disabled'}
+            Bridge server
           </div>
           <div className="text-xs text-green-300">
             {lastWeatherCheck ? `Last check: ${lastWeatherCheck.toLocaleTimeString()}` : 'Not yet checked'}
@@ -307,21 +275,6 @@ export default function NWSWeatherAlerts({ radios, onSendMessage }: NWSWeatherAl
             />
           </div>
 
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="font-medium text-white text-sm">Auto-Broadcast Severe Alerts</div>
-              <div className="text-xs text-slate-400">Automatically send extreme weather warnings</div>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.autoBroadcast}
-                onChange={(e) => updateSetting('autoBroadcast', e.target.checked)}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
         </div>
 
         <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-4">
@@ -330,8 +283,9 @@ export default function NWSWeatherAlerts({ radios, onSendMessage }: NWSWeatherAl
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
             <div className="text-sm text-blue-300">
-              <strong>Auto-broadcast</strong> will automatically send Extreme, Severe, and some Moderate alerts to the mesh.
-              All settings are saved automatically and persist across sessions.
+              This viewer shows alerts in this browser only. Automatic broadcasts to the mesh are done by the
+              bridge server (see "Automatic alerts" above), once per alert, with or without a dashboard open.
+              Use "Broadcast" on an alert below to send one by hand.
             </div>
           </div>
         </div>

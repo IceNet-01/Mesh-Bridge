@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Card } from './ui/Card';
 import EmergencyResponse from './EmergencyResponse';
 import NWSWeatherAlerts from './NWSWeatherAlerts';
+import AutoWeatherAlerts from './AutoWeatherAlerts';
 import { MeshNode, Radio, Message } from '../types';
 
 interface EmergencyAndWeatherProps {
@@ -62,10 +63,13 @@ export default function EmergencyAndWeather(props: EmergencyAndWeatherProps) {
         )}
 
         {activeTab === 'weather' && (
-          <NWSWeatherAlerts
-            radios={props.radios}
-            onSendMessage={props.onSendMessage}
-          />
+          <div className="space-y-6">
+            <AutoWeatherAlerts />
+            <NWSWeatherAlerts
+              radios={props.radios}
+              onSendMessage={props.onSendMessage}
+            />
+          </div>
         )}
       </div>
     </div>

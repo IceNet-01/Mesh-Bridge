@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Automatic NWS weather alerts** (#87): the bridge server polls api.weather.gov for the zones/counties (or point) in `bridge-config.json` → `weatherAlerts` and broadcasts new alerts: all warnings plus anything at or above a severity floor (default Severe), watches/advisories opt-in. Deduplicated by alert id across restarts (`data/weather-alerts.json`), short follow-ups for updates and cancellations, under 200 characters, at most 6 per hour 30 s apart, sent with `wantAck`. Dashboard: settings, "Check now (no broadcast)", and an "Alerts sent" log. Tests: `node scripts/test-weather-alerts.mjs` (offline; `--live <zones>` for a dry run against NWS).
+
+### Removed
+- The dashboard's own auto-broadcast of weather alerts (#87). Every open dashboard polled NWS and broadcast severe alerts itself, deduplicated per tab only, and it defaulted to on, for California. The viewer now only displays; broadcasting is the server's job.
+
 ### Fixed
 - **Lost command replies** (#86): command replies, dashboard broadcasts, bridge forwarding and MQTT-to-mesh messages now go out with `wantAck`. On a channel broadcast that makes the radio retransmit (up to 3 times) until it hears a neighbour rebroadcast the message, and confirm it ("implicit ACK"). Before, the radio sent once and confirmed nothing, so a single lost packet was a lost reply, and every reply logged a bogus error 60 s later.
 - **60 s connect delay** (#86): the bridge now marks a radio connected as soon as the radio has sent its configuration (about 1 s) instead of waiting for `@meshtastic/core`'s 60 s timeout on the `wantConfig` request. Commands arriving in that window used to fail with `Device not connected`.

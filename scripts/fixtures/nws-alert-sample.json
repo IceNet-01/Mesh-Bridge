@@ -1,0 +1,30 @@
+{
+  "features": [
+    {
+      "properties": {
+        "id": "urn:oid:2.49.0.1.840.0.2339dd620328cb446d10c7b83a22c2013506225e.001.1",
+        "areaDesc": "Judith Basin County and Judith Gap",
+        "sent": "2026-12-10T07:57:00-07:00",
+        "effective": "2026-12-10T07:57:00-07:00",
+        "onset": "2026-12-10T07:57:00-07:00",
+        "expires": "2026-12-10T23:00:00-07:00",
+        "ends": "2026-12-10T14:00:00-07:00",
+        "status": "Actual",
+        "messageType": "Alert",
+        "category": "Met",
+        "severity": "Severe",
+        "certainty": "Likely",
+        "urgency": "Expected",
+        "event": "High Wind Warning",
+        "senderName": "NWS Great Falls MT",
+        "headline": "High Wind Warning issued December 10 at 7:57AM MST until December 10 at 2:00PM MST by NWS Great Falls MT",
+        "references": [],
+        "parameters": {
+          "NWSheadline": [
+            "HIGH WIND WARNING IN EFFECT UNTIL 2 PM MST THIS AFTERNOON... ...HIGH WIND WATCH REMAINS IN EFFECT FROM LATE TONIGHT THROUGH FRIDAY AFTERNOON"
+          ]
+        }
+      }
+    }
+  ]
+}

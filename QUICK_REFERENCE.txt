@@ -113,6 +113,9 @@ CHECKS
   Who holds a port: sudo fuser -v /dev/ttyACM0
   Store loaded:    log line "Mesh store: <n> node(s), <m> message(s) from <dir>"
   Alert sent:      log line "direct_message alert sent for !xxxxxxxx"
+  Weather alerts:  log line "Weather alert broadcast on channel N via ..."; state in
+                   bridge-server/data/weather-alerts.json; test without
+                   transmitting: node scripts/test-weather-alerts.mjs --live XXZ000
 
 ================================================================================
 MORE
