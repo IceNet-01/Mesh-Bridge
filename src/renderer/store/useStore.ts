@@ -114,6 +114,20 @@ export const useStore = create<AppStore>((set, get) => {
     set({ consoleLines });
   });
 
+  // Message history from the server (on connect): merge with what is shown, newest first
+  manager.on('messages-update', (history: Message[]) => {
+    set(state => {
+      const byId = new Map<string, Message>();
+      for (const m of [...state.messages, ...history]) {
+        if (!byId.has(m.id)) byId.set(m.id, m);
+      }
+      const merged = Array.from(byId.values()).sort(
+        (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+      );
+      return { messages: merged.slice(0, 500) };
+    });
+  });
+
   manager.on('message-received', ({ message }: { radioId: string; message: Message }) => {
     set(state => {
       // Check if message already exists (prevent duplicates)

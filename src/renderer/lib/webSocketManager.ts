@@ -330,17 +330,49 @@ export class WebSocketRadioManager {
   }
 
   /**
+   * Turn a message as the server sends it (live or from history) into the UI's Message shape
+   */
+  private normalizeServerMessage(raw: any): Message {
+    return {
+      id: raw.id,
+      timestamp: raw.timestamp ? new Date(raw.timestamp) : new Date(),
+      fromRadio: raw.radioId ?? raw.fromRadio,
+      protocol: raw.protocol || 'meshtastic',
+      from: raw.from,
+      to: raw.to,
+      channel: raw.channel ?? 0,
+      portnum: raw.portnum || 1,
+      payload: {
+        text: raw.text ?? raw.payload?.text,
+        raw: []
+      },
+      forwarded: false,
+      duplicate: false,
+      sent: raw.sent || false,
+      rssi: raw.rssi,
+      snr: raw.snr
+    };
+  }
+
+  /**
    * Handle messages from bridge server
    */
   private handleBridgeMessage(data: any) {
     switch (data.type) {
       case 'history':
-        // Load message history
-        data.messages.forEach((msg: Message) => {
+        // Message history kept by the server (same shape as a live 'message')
+        data.messages.forEach((raw: any) => {
+          const msg = this.normalizeServerMessage(raw);
           this.messages.set(msg.id, msg);
         });
         this.emit('messages-update', Array.from(this.messages.values()));
         this.log('info', `Loaded ${data.messages.length} messages from history`);
+        break;
+
+      case 'nodes-snapshot':
+        // The server's node database, sent on connect: merge each node like a live update
+        (data.nodes || []).forEach((node: any) => this.handleBridgeMessage({ type: 'node-info', node }));
+        this.log('info', `Loaded ${(data.nodes || []).length} nodes from the bridge server`);
         break;
 
       case 'console-history':
@@ -548,25 +580,7 @@ export class WebSocketRadioManager {
           text: data.message.text?.substring(0, 50)
         });
 
-        const message: Message = {
-          id: data.message.id,
-          timestamp: data.message.timestamp ? new Date(data.message.timestamp) : new Date(),
-          fromRadio: data.message.radioId,
-          protocol: data.message.protocol || 'meshtastic',
-          from: data.message.from,
-          to: data.message.to,
-          channel: data.message.channel,
-          portnum: data.message.portnum || 1,
-          payload: {
-            text: data.message.text,
-            raw: []
-          },
-          forwarded: false,
-          duplicate: false,
-          sent: data.message.sent || false,
-          rssi: data.message.rssi,
-          snr: data.message.snr
-        };
+        const message: Message = this.normalizeServerMessage(data.message);
 
         console.log('[DEBUG] Processed message:', {
           timestamp: message.timestamp,
