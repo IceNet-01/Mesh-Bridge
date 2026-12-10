@@ -138,7 +138,8 @@ class MeshtasticBridgeServer {
     this.aiModel = 'llama3.2:1b';              // Default model (fast, ~700MB)
     this.aiMaxTokens = 50;                     // Limit response length
     this.aiMaxResponseLength = 200;            // Max chars (Meshtastic limit ~237)
-    this.aiTimeout = 15000;                    // 15 second timeout
+    this.aiTimeout = 60000;                    // 60 s: a cold model load on a small CPU alone can take ~15 s
+    this.aiKeepAlive = '24h';                 // Keep the model loaded in Ollama between questions (its default is 5 min)
     this.aiRateLimit = 3;                      // Max 3 AI queries per minute per user
     this.aiUsage = new Map();                  // Track AI usage separately
     this.aiSystemPrompt = 'You are a helpful assistant for a mesh network. Keep ALL responses under 200 characters. Be extremely concise and direct. No explanations unless asked.';
@@ -3432,6 +3433,7 @@ class MeshtasticBridgeServer {
           prompt: question,
           system: this.aiSystemPrompt,
           stream: false,
+          keep_alive: this.aiKeepAlive,
           options: {
             temperature: 0.7,
             num_predict: this.aiMaxTokens
@@ -4586,6 +4588,7 @@ class MeshtasticBridgeServer {
     try {
       this.aiEnabled = enabled;
       console.log(`🤖 AI assistant ${enabled ? 'enabled' : 'disabled'}`);
+      if (enabled) this.warmAIModel();
 
       // Save configuration to persist across restarts
       this.saveConfig();
@@ -4621,9 +4624,9 @@ class MeshtasticBridgeServer {
       });
 
       if (!response.ok) {
-        console.warn('⚠️  Ollama not responding, AI assistant disabled');
-        this.aiEnabled = false;
-        this.saveConfig();
+        // Leave aiEnabled as configured: Ollama may still be starting (e.g. right after a reboot).
+        // #ai answers "AI offline" until it is up; nothing is written to the config.
+        console.warn('⚠️  Ollama not responding yet; #ai will answer once it is up');
         return;
       }
 
@@ -4634,21 +4637,37 @@ class MeshtasticBridgeServer {
       if (!hasModel) {
         console.warn(`⚠️  Ollama model "${this.aiModel}" not found, AI assistant disabled`);
         console.warn(`   Available models: ${models.map(m => m.name).join(', ')}`);
-        this.aiEnabled = false;
-        this.saveConfig();
         return;
       }
 
       console.log(`✅ AI assistant auto-started with model: ${this.aiModel}`);
       console.log(`   Ollama endpoint: ${this.aiEndpoint}`);
+      this.warmAIModel();
     } catch (error) {
-      if (error.cause?.code === 'ECONNREFUSED' || error.name === 'AbortError') {
-        console.warn('⚠️  Ollama not available, AI assistant disabled');
+      if (error.cause?.code === 'ECONNREFUSED' || error.name === 'AbortError' || error.name === 'TimeoutError') {
+        console.warn('⚠️  Ollama not available yet; #ai will answer once it is up');
       } else {
         console.error('❌ Error checking Ollama:', error.message);
       }
-      this.aiEnabled = false;
-      this.saveConfig();
+      // Keep aiEnabled as configured (see above); do not save a disabled state.
+    }
+  }
+
+  /**
+   * Load the AI model into Ollama ahead of the first question, so #ai doesn't pay the cold-load time.
+   */
+  async warmAIModel() {
+    try {
+      const response = await fetch(`${this.aiEndpoint}/api/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: this.aiModel, keep_alive: this.aiKeepAlive }),
+        signal: AbortSignal.timeout(120000),
+        agent: this.httpsAgent
+      });
+      console.log(response.ok ? `🤖 AI model ${this.aiModel} loaded and kept warm (${this.aiKeepAlive})` : `⚠️  AI warm-up got HTTP ${response.status}`);
+    } catch (error) {
+      console.warn(`⚠️  AI warm-up failed: ${error.message}`);
     }
   }
 
@@ -4706,6 +4725,7 @@ class MeshtasticBridgeServer {
 
       this.aiModel = model;
       console.log(`🤖 AI model changed to: ${model}`);
+      if (this.aiEnabled) this.warmAIModel();
 
       ws.send(JSON.stringify({
         type: 'ai-set-model-success',
