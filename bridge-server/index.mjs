@@ -20,7 +20,7 @@ import { MeshDevice } from '@meshtastic/core';
 import { WebSocketServer } from 'ws';
 import { SerialPort } from 'serialport';
 import { createServer } from 'http';
-import { readFileSync, writeFileSync, existsSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync, realpathSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { networkInterfaces } from 'os';
@@ -1592,7 +1592,7 @@ class MeshtasticBridgeServer {
         }
 
         // Exclude user-configured excluded ports
-        if (this.excludedPorts.includes(port.path)) {
+        if (this.isPortExcluded(port.path)) {
           return false;
         }
 
@@ -2091,10 +2091,36 @@ class MeshtasticBridgeServer {
   }
 
   /**
+   * True if a port is excluded. Compares resolved device paths, so an exclusion given as a
+   * stable /dev/serial/by-id/... link still matches if ttyACM numbering changes after a reboot.
+   */
+  isPortExcluded(portPath) {
+    const resolve = (p) => { try { return realpathSync(p); } catch { return p; } };
+    const target = resolve(portPath);
+    return this.excludedPorts.some(ex => ex === portPath || resolve(ex) === target);
+  }
+
+  /**
    * Auto-scan for radios and connect to them (headless mode)
    */
   async autoScanAndConnect() {
     try {
+      // Optional allowlist: BRIDGE_SERIAL_PORTS="/dev/serial/by-id/...,..." (comma-separated).
+      // When set, only these ports are auto-connected, by their stable path, and nothing else
+      // is ever opened automatically (protects radios owned by other programs, e.g. an RNode).
+      const allow = (process.env.BRIDGE_SERIAL_PORTS || '').split(',').map(s => s.trim()).filter(Boolean);
+      if (allow.length > 0) {
+        for (const p of allow) {
+          if (!existsSync(p) || this.isPortExcluded(p)) continue;
+          const alreadyConnected = Array.from(this.radios.values()).some(radio => radio.port === p);
+          if (!alreadyConnected) {
+            console.log(`🔌 Auto-connecting to ${p} (BRIDGE_SERIAL_PORTS)...`);
+            await this.connectRadio(null, p, 'meshtastic');
+          }
+        }
+        return;
+      }
+
       const ports = await SerialPort.list();
 
       // Filter for actual USB/ACM devices (same filter as listPorts)
@@ -2104,7 +2130,7 @@ class MeshtasticBridgeServer {
         }
 
         // Exclude user-configured excluded ports
-        if (this.excludedPorts.includes(port.path)) {
+        if (this.isPortExcluded(port.path)) {
           return false;
         }
 
