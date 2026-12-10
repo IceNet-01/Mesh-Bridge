@@ -78,6 +78,8 @@ MESH COMMANDS (send from a radio)
   #ai [question] / #ask [question]     (Ollama, 3 per minute per user;
                                         60 s timeout, model kept loaded 24 h)
   #email [msg]  #discord [msg]  #notify [msg]
+  #msg <shortname|!id> <text>          (store-and-forward: delivered as a DM
+                                        when the node is next heard)
   Rate limit: 10 commands per minute per user. Unknown commands are ignored.
   "#sos" anywhere in a text = emergency handling + phone alert.
 
@@ -113,6 +115,8 @@ CHECKS
   Who holds a port: sudo fuser -v /dev/ttyACM0
   Store loaded:    log line "Mesh store: <n> node(s), <m> message(s) from <dir>"
   Alert sent:      log line "direct_message alert sent for !xxxxxxxx"
+  Mailbox:         log line "Direct message to !xxxxxxxx: ✉️ From ..."; held
+                   messages in bridge-server/data/mailbox.json; Network > Mailbox
   Weather alerts:  log line "Weather alert broadcast on channel N via ..."; state in
                    bridge-server/data/weather-alerts.json; test without
                    transmitting: node scripts/test-weather-alerts.mjs --live XXZ000

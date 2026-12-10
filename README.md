@@ -88,6 +88,8 @@ Full list: [CHANGELOG.md](CHANGELOG.md).
 
 🚨 **Emergency response** - SOS keyword tracking with auto-response, status tracking, SOS waypoints
 
+✉️ **Store-and-forward** - `#msg <name> <text>` (or the Mailbox view) holds a message for a node that is out of range and delivers it as an acknowledged direct message when the bridge next hears that node
+
 🌩️ **Automatic NWS weather alerts** - the bridge itself watches the National Weather Service for your zones and broadcasts new warnings to the mesh (once each, with short updates and cancellations), no dashboard needed
 
 🎨 **UI** - dark theme, real-time updates over WebSocket, works on desktop and phone, installable as a PWA (offline cache only over HTTPS)
@@ -201,6 +203,17 @@ How it behaves on small machines:
 - The model is **kept loaded for 24 hours** between questions (`keep_alive`; Ollama's own default is 5 minutes) and **warmed up** when the bridge starts, when the assistant is enabled and when the model is changed, so the first question doesn't pay the load time.
 - If Ollama isn't up yet when the bridge starts (e.g. right after a reboot), the assistant stays enabled: `#ai` answers once Ollama is running. A failed check no longer switches the assistant off in `bridge-config.json`.
 - The model, endpoint, keep-alive and timeout chosen in the dashboard are saved in `bridge-config.json` (`aiModel`, `aiEndpoint`, `aiKeepAlive`, `aiTimeout`).
+
+### Store-and-forward (`#msg` and the Mailbox)
+
+The bridge holds messages for nodes that are out of range and delivers them the next time it hears
+that node (any packet from it):
+
+- **From a radio:** `#msg <shortname|!nodeid> <text>`, e.g. `#msg RDG Battery swap at noon`. The bridge answers `✉️ Queued for <name>` (or `delivering now` if the node was heard in the last 15 minutes) and, when it is delivered, DMs the sender `✉️ Delivered to <name>`.
+- **From the dashboard:** Network → **Mailbox**: pick a node, type, *Hold*. The same view lists what is waiting and what was delivered, failed or expired, with a Cancel button.
+- **Held DMs:** a direct message from the dashboard that the recipient didn't acknowledge is held here automatically (switch: *Hold dashboard DMs that fail*).
+- **Delivery:** one direct message per held message (`✉️ From <sender>: <text>`), with `wantAck`, so the recipient's radio acknowledges it and ours retries. 15 s apart, one burst per heard node, at most one burst every 10 minutes per node; a failed delivery stops the burst and is retried later (up to 5 attempts).
+- **Limits:** 10 waiting per node, 200 overall, kept 7 days; stored in `bridge-server/data/mailbox.json` (survives restarts). Settings: `bridge-config.json` → `mailbox`.
 
 ### Automatic weather alerts (NWS)
 
@@ -318,6 +331,7 @@ Send these from a radio; messages starting with `#` are commands.
 | `#channels` | Configured channels | `#channels` |
 | `#stats` | Message statistics | `#stats` |
 | `#nodes` | Known nodes | `#nodes` |
+| `#msg <name\|!id> <text>` | Hold a message until the node is heard (store-and-forward) | `#msg RDG Battery swap at noon` |
 | `#ai [question]` / `#ask [question]` | Ask the AI assistant | `#ai What is Python?` |
 | `#email [message]` | Send an email | `#email Sensor triggered` |
 | `#discord [message]` | Post to Discord | `#discord Hello from the mesh` |

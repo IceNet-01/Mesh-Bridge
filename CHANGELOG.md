@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Automatic NWS weather alerts** (#87): the bridge server polls api.weather.gov for the zones/counties (or point) in `bridge-config.json` → `weatherAlerts` and broadcasts new alerts: all warnings plus anything at or above a severity floor (default Severe), watches/advisories opt-in. Deduplicated by alert id across restarts (`data/weather-alerts.json`), short follow-ups for updates and cancellations, under 200 characters, at most 6 per hour 30 s apart, sent with `wantAck`. Dashboard: settings, "Check now (no broadcast)", and an "Alerts sent" log. Tests: `node scripts/test-weather-alerts.mjs` (offline; `--live <zones>` for a dry run against NWS).
 
+- **Store-and-forward** (#88): `#msg <shortname|!id> <text>` from the mesh, or the new Mailbox view, holds a message for an out-of-range node and delivers it as a direct message with `wantAck` when the node is next heard. The sender gets "queued" right away and a "delivered" DM later. Spaced deliveries (15 s), one burst per heard node, retried up to 5 times (10 min cooldown), 10 per node / 200 total, 7-day expiry, kept in `data/mailbox.json`. Dashboard DMs that aren't acknowledged can be held automatically. Tests: `node scripts/test-mailbox.mjs`.
+
 ### Removed
 - The dashboard's own auto-broadcast of weather alerts (#87). Every open dashboard polled NWS and broadcast severe alerts itself, deduplicated per tab only, and it defaulted to on, for California. The viewer now only displays; broadcasting is the server's job.
 

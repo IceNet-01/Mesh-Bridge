@@ -27,6 +27,7 @@ import { networkInterfaces } from 'os';
 import { MeshStore } from './store.mjs';
 import { AlertWebhook } from './alerts.mjs';
 import { WeatherAlertService } from './weatherAlerts.mjs';
+import { Mailbox, resolveTarget, nodeIdOf } from './mailbox.mjs';
 import nodemailer from 'nodemailer';
 import mqtt from 'mqtt';
 import { Client, GatewayIntentBits } from 'discord.js';
@@ -79,6 +80,14 @@ class MeshtasticBridgeServer {
       dataDir: this.store.dataDir,
       send: (text, channel, radioId) => this.sendWeatherBroadcast(text, channel, radioId),
       onChange: (state) => this.broadcast({ type: 'weather-auto-state', state }),
+    });
+
+    // Store-and-forward mailbox (bridge-config.json "mailbox"; see mailbox.mjs)
+    this.mailbox = new Mailbox({
+      dataDir: this.store.dataDir,
+      deliver: (item, text) => this.sendDirectMessage(item.to, text),
+      notify: (toNum, text) => this.sendDirectMessage(toNum, text),
+      onChange: (state) => this.broadcast({ type: 'mailbox-state', state }),
     });
     this.messageHistory = this.store.messages; // same array: pushes below are saved
     this.seenMessageIds = new Set();         // Track message IDs for deduplication
@@ -135,7 +144,7 @@ class MeshtasticBridgeServer {
     this.enabledCommands = [
       'ping', 'help', 'status', 'time', 'uptime', 'version',
       'weather', 'forecast', 'alerts', 'nws', 'radios', 'channels',
-      'stats', 'nodes', 'ai', 'ask', 'email', 'discord', 'notify'
+      'stats', 'nodes', 'ai', 'ask', 'email', 'discord', 'notify', 'msg'
     ];
 
     // ===== AI ASSISTANT CONFIGURATION =====
@@ -417,6 +426,15 @@ class MeshtasticBridgeServer {
         }
 
         // Load Port Exclusion configuration
+        // Load store-and-forward settings
+        if (config.mailbox) {
+          try {
+            this.mailbox.update(config.mailbox);
+          } catch (error) {
+            console.error(`⚠️  Ignoring invalid mailbox settings: ${error.message}`);
+          }
+        }
+
         // Load automatic weather alert settings
         if (config.weatherAlerts) {
           try {
@@ -509,7 +527,8 @@ class MeshtasticBridgeServer {
         excludedPorts: this.excludedPorts,
         disablePublicChannel: this.disablePublicChannel,
         alertWebhook: this.alerts.config,
-        weatherAlerts: this.weatherAlerts.config
+        weatherAlerts: this.weatherAlerts.config,
+        mailbox: this.mailbox.config
       };
 
       writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf8');
@@ -1627,6 +1646,46 @@ class MeshtasticBridgeServer {
           await this.includePort(ws, message.portPath);
           break;
 
+        case 'mailbox-get':
+          ws.send(JSON.stringify({ type: 'mailbox-state', state: this.mailbox.state() }));
+          break;
+
+        case 'mailbox-add':
+          try {
+            const target = typeof message.to === 'number'
+              ? { node: this.store.getNodes().find(n => n.num === message.to) || { num: message.to, longName: nodeIdOf(message.to) } }
+              : resolveTarget(this.store.getNodes(), message.to);
+            if (target.error) throw new Error(target.error);
+            const ownRadio = Array.from(this.radios.values()).find(r => r.connected !== false && r.nodeNum);
+            const item = this.mailbox.add({
+              to: target.node.num,
+              toName: target.node.longName || target.node.shortName,
+              from: 'dashboard',
+              fromName: ownRadio?.nodeInfo?.longName || 'Dashboard',
+              text: this.truncateForMeshtastic(String(message.text || ''), 180),
+              source: 'dashboard',
+            });
+            ws.send(JSON.stringify({ type: 'mailbox-added', success: true, id: item.id }));
+            this.mailbox.onHeard(item.to); // delivers right away if the node was heard recently enough
+          } catch (error) {
+            ws.send(JSON.stringify({ type: 'mailbox-added', success: false, error: error.message }));
+          }
+          break;
+
+        case 'mailbox-cancel':
+          ws.send(JSON.stringify({ type: 'mailbox-cancelled', success: this.mailbox.cancel(message.id) }));
+          break;
+
+        case 'mailbox-set-config':
+          try {
+            this.mailbox.update(message.config || {});
+            this.saveConfig();
+            this.broadcast({ type: 'mailbox-state', state: this.mailbox.state() });
+          } catch (error) {
+            ws.send(JSON.stringify({ type: 'error', error: error.message }));
+          }
+          break;
+
         case 'weather-auto-get':
           ws.send(JSON.stringify({ type: 'weather-auto-state', state: this.weatherAlerts.publicState() }));
           break;
@@ -2120,6 +2179,11 @@ class MeshtasticBridgeServer {
         this.handleRadioDisconnect(radioId);
       });
 
+      // Store-and-forward: deliver held messages when their recipient is heard
+      protocolHandler.on('heard', ({ from }) => {
+        this.mailbox.onHeard(from);
+      });
+
       // Neighbor Info (topology): which nodes a node hears directly
       protocolHandler.on('neighbor-info', ({ from, neighbors }) => {
         const node = this.store.setNeighbors(from, neighbors, radioId);
@@ -2408,8 +2472,9 @@ class MeshtasticBridgeServer {
    */
   performMemoryCleanup() {
     try {
-      // Drop stored nodes/messages past their retention
+      // Drop stored nodes/messages past their retention, expire held messages
       this.store.prune();
+      this.mailbox.prune();
 
       const now = Date.now();
       const oneHourAgo = now - (60 * 60 * 1000); // 1 hour in milliseconds
@@ -2777,6 +2842,9 @@ class MeshtasticBridgeServer {
         case 'ping':
           response = await this.cmdPing();
           break;
+        case 'msg':
+          response = await this.cmdMsg(fromNode, commandText);
+          break;
         case 'help':
           console.log(`🤖 [DEBUG] Executing help command...`);
           response = await this.cmdHelp();
@@ -2916,7 +2984,8 @@ class MeshtasticBridgeServer {
       `${this.commandPrefix}radios - List connected radios`,
       `${this.commandPrefix}channels - List bridge channels`,
       `${this.commandPrefix}stats - Message statistics`,
-      `${this.commandPrefix}nodes - List known nodes`
+      `${this.commandPrefix}nodes - List known nodes`,
+      `${this.commandPrefix}msg <name|!id> <text> - Hold a message until the node is heard`
     ];
 
     // Add AI commands if enabled
@@ -4095,6 +4164,71 @@ class MeshtasticBridgeServer {
   }
 
   /**
+   * #msg <shortname|!id> <text>: hold a message for a node and deliver it when the node is heard.
+   */
+  async cmdMsg(fromNode, commandText) {
+    // Use the original text (the command parser lower-cases its arguments)
+    const raw = commandText.substring(this.commandPrefix.length).trim().replace(/^msg\s*/i, '');
+    const match = raw.match(/^(\S+)\s+([\s\S]+)$/);
+    if (!match) return `✉️ Usage: ${this.commandPrefix}msg <shortname|!id> <text>`;
+    const [, targetText, body] = match;
+    const target = resolveTarget(this.store.getNodes(), targetText);
+    if (target.error) return `❓ ${target.error}`;
+    const ownNums = new Set(Array.from(this.radios.values()).map(r => r.nodeNum).filter(Boolean));
+    if (ownNums.has(target.node.num)) return `❓ That's the bridge itself`;
+    if (target.node.num === fromNode) return `❓ That's you`;
+
+    const sender = this.store.getNode(nodeIdOf(fromNode));
+    try {
+      const item = this.mailbox.add({
+        to: target.node.num,
+        toName: target.node.longName || target.node.shortName,
+        from: fromNode,
+        fromName: sender?.shortName && sender.shortName !== '????' ? sender.shortName : nodeIdOf(fromNode),
+        text: body.trim().slice(0, 160),
+        source: 'mesh',
+      });
+      const waiting = this.mailbox.waitingFor(item.to).length;
+      const heardRecently = target.node.lastHeard && Date.now() - new Date(target.node.lastHeard).getTime() < 15 * 60000;
+      if (heardRecently) this.mailbox.onHeard(item.to);
+      return heardRecently
+        ? `✉️ Queued for ${item.toName}; delivering now. You'll get a DM when it's delivered.`
+        : `✉️ Queued for ${item.toName} (${waiting} waiting). Delivered when they're next heard.`;
+    } catch (error) {
+      return `❌ ${error.message}`;
+    }
+  }
+
+  /**
+   * One direct message (wantAck: the recipient's radio acknowledges it; ours retries).
+   * Throws when it isn't acknowledged. Used for store-and-forward deliveries and notices.
+   */
+  async sendDirectMessage(toNum, text) {
+    const entry = Array.from(this.radios.entries()).find(([, r]) => r.status === 'connected' && r.protocol);
+    if (!entry) throw new Error('No radio connected');
+    const [id, radio] = entry;
+    const truncated = this.truncateForMeshtastic(text);
+    const sentMessage = {
+      id: `sf-${Date.now()}-${Math.random().toString(36).substring(7)}`,
+      timestamp: new Date(),
+      radioId: id,
+      protocol: radio.protocolType,
+      from: radio.nodeInfo?.nodeId || id,
+      to: toNum,
+      channel: 0,
+      portnum: 1,
+      text: truncated,
+      sent: true,
+    };
+    this.messageHistory.push(sentMessage);
+    if (this.messageHistory.length > this.maxHistorySize) this.messageHistory.shift();
+    this.store.scheduleSave();
+    this.broadcast({ type: 'message', message: sentMessage });
+    console.log(`✉️  Direct message to ${nodeIdOf(toNum)}: ${truncated}`);
+    await radio.protocol.sendMessage(truncated, 0, { wantAck: true, destination: toNum });
+  }
+
+  /**
    * Broadcast one automatic weather alert. Throws an error with .retry when no radio is
    * connected yet, so the alert service keeps it for later.
    */
@@ -4218,8 +4352,23 @@ class MeshtasticBridgeServer {
         }));
       }).catch((error) => {
         console.error('❌ Send completion error:', error);
-        // Message send failed - no queuing, fail immediately
-        console.error('❌ Failed to send:', error);
+        // A direct message that didn't get through: hold it for store-and-forward if wanted
+        if (toNode && this.mailbox.config.enabled && this.mailbox.config.holdFailedDMs) {
+          try {
+            const node = this.store.getNodes().find(n => n.num === toNode);
+            this.mailbox.add({
+              to: toNode,
+              toName: node?.longName || nodeIdOf(toNode),
+              from: 'dashboard',
+              fromName: radio.nodeInfo?.longName || 'Dashboard',
+              text: truncatedText,
+              source: 'held-dm',
+            });
+            console.log(`✉️  DM to ${nodeIdOf(toNode)} not delivered; held for store-and-forward`);
+          } catch (holdError) {
+            console.error(`❌ Could not hold the DM: ${holdError.message}`);
+          }
+        }
       });
 
     } catch (error) {
