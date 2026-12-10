@@ -161,11 +161,11 @@ function App() {
                   </svg>
                 )}
                 <span className="text-xs font-medium text-blue-300">
-                  {autoScanEnabled ? 'Auto-Scanning' : 'Auto-Scan Paused'}
+                  {autoScanEnabled ? 'Auto-connect (server)' : 'Auto-connect off'}
                 </span>
               </div>
               <p className="text-xs text-slate-500">
-                {autoScanEnabled ? `Last: ${getTimeSinceLastScan()}` : 'Radios detected automatically'}
+                {autoScanEnabled ? `Last scan: ${getTimeSinceLastScan()}` : 'Connect radios from Devices'}
               </p>
             </div>
           )}
