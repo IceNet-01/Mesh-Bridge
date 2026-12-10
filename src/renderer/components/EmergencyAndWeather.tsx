@@ -32,12 +32,12 @@ export default function EmergencyAndWeather(props: EmergencyAndWeatherProps) {
 
       {/* Tab Navigation */}
       <Card>
-        <div className="flex gap-2 border-b border-slate-700 pb-4">
+        <div className="flex flex-wrap gap-2 border-b border-slate-700 pb-4">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-4 py-2 rounded-lg font-medium transition-colors flex items-center gap-2 ${
+              className={`min-h-[44px] px-3 sm:px-4 py-2 rounded-lg text-sm sm:text-base font-medium transition-colors flex items-center gap-2 ${
                 activeTab === tab.id
                   ? 'bg-blue-600 text-white'
                   : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white'

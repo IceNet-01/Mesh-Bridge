@@ -199,6 +199,7 @@ export class WebSocketRadioManager {
           this.setupWebSocketHandlers();
           this.log('info', `✅ Connected to bridge server at ${url}`);
           this.reconnectAttempts = 0;
+          this.emit('bridge-connected');
           resolve({ success: true });
         }
       };
@@ -237,27 +238,66 @@ export class WebSocketRadioManager {
       this.log('error', 'WebSocket error', undefined, error);
     };
 
+    const sock = this.ws;
     this.ws.onclose = () => {
+      // An older socket closing after a newer one took over: nothing to do
+      if (this.ws && this.ws !== sock) return;
+
       this.log('warn', 'Bridge server connection closed');
       this.emit('bridge-disconnected');
 
-      // Attempt reconnect if configured
-      if (this.bridgeConfig.autoReconnect && this.reconnectAttempts < this.maxReconnectAttempts) {
-        this.reconnectAttempts++;
-        // Cap delay at 60 seconds to avoid excessively long wait times
-        const delay = Math.min(60000, this.reconnectDelay * Math.pow(2, this.reconnectAttempts - 1));
-        this.log('info', `Reconnecting to bridge in ${delay}ms (attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts})...`);
-        setTimeout(() => {
-          this.connectToBridge();
-        }, delay);
-      }
+      // this.ws is already null when close() was called on purpose: don't reconnect then
+      if (this.ws === null) return;
+      this.ws = null;
+      this.scheduleReconnect();
     };
+  }
+
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private connecting = false;
+
+  /**
+   * Schedule the next reconnect attempt (exponential backoff, capped at 60 s). A failed
+   * attempt schedules the next one, until maxReconnectAttempts is reached.
+   */
+  private scheduleReconnect() {
+    if (!this.bridgeConfig.autoReconnect || this.reconnectTimer) return;
+    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+      this.log('warn', 'Gave up reconnecting to the bridge (it will retry when the page becomes visible again)');
+      return;
+    }
+    this.reconnectAttempts++;
+    const delay = Math.min(60000, this.reconnectDelay * Math.pow(2, this.reconnectAttempts - 1));
+    this.log('info', `Reconnecting to bridge in ${delay}ms (attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts})...`);
+    this.reconnectTimer = setTimeout(async () => {
+      this.reconnectTimer = null;
+      const result = await this.connectToBridge();
+      if (!result.success) this.scheduleReconnect();
+    }, delay);
+  }
+
+  /**
+   * Reconnect right away if the socket is gone, e.g. when a phone brings the app back to the
+   * foreground (iOS closes WebSockets of background pages) or the network comes back.
+   */
+  async ensureConnected(): Promise<void> {
+    if (this.isConnected() || this.connecting) return;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.reconnectAttempts = 0;
+    const result = await this.connectToBridge();
+    if (!result.success) this.scheduleReconnect();
   }
 
   /**
    * Connect to the bridge server with automatic port fallback
    */
   async connectToBridge(): Promise<{ success: boolean; error?: string }> {
+    if (this.isConnected()) return { success: true };
+    if (this.connecting) return { success: false, error: 'A connection attempt is already in progress' };
+    this.connecting = true;
     try {
       this.log('info', `Connecting to bridge server at ${this.bridgeUrl}...`);
 
@@ -284,6 +324,8 @@ export class WebSocketRadioManager {
     } catch (error) {
       this.log('error', 'Failed to connect to bridge', undefined, error);
       return { success: false, error: (error as Error).message };
+    } finally {
+      this.connecting = false;
     }
   }
 

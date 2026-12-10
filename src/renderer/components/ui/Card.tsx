@@ -23,7 +23,7 @@ export function Card({
     info: 'card border-2 border-blue-500 bg-blue-500/5',
   };
 
-  const paddingClass = padding ? 'p-6' : '';
+  const paddingClass = padding ? 'p-4 sm:p-6' : '';
   const cursorClass = onClick ? 'cursor-pointer hover:border-slate-600 transition-all' : '';
 
   return (

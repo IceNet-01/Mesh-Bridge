@@ -45,14 +45,14 @@ function Dashboard({ radios, statistics, messages }: DashboardProps) {
   }, [messages]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       <div>
         <h2 className="text-3xl font-bold text-white mb-2">Dashboard</h2>
-        <p className="text-slate-400">Real-time monitoring of your Mesh Bridge relay station</p>
+        <p className="text-slate-400 hidden sm:block">Real-time monitoring of your Mesh Bridge relay station</p>
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
         <StatCard
           title="Connected Radios"
           value={connectedRadios.length}
@@ -84,8 +84,8 @@ function Dashboard({ radios, statistics, messages }: DashboardProps) {
       </div>
 
       {/* Message Rate Chart */}
-      <div className="card p-6">
-        <h3 className="text-xl font-bold text-white mb-4">Message Rate</h3>
+      <div className="card p-4 md:p-6">
+        <h3 className="text-lg md:text-xl font-bold text-white mb-4">Message Rate</h3>
         <ResponsiveContainer width="100%" height={200}>
           <LineChart data={chartData}>
             <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
@@ -99,10 +99,10 @@ function Dashboard({ radios, statistics, messages }: DashboardProps) {
         </ResponsiveContainer>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
         {/* Active Radios */}
-        <div className="card p-6">
-          <h3 className="text-xl font-bold text-white mb-4">Active Radios</h3>
+        <div className="card p-4 md:p-6">
+          <h3 className="text-lg md:text-xl font-bold text-white mb-4">Active Radios</h3>
           <div className="space-y-3">
             {connectedRadios.length === 0 ? (
               <p className="text-slate-400 text-center py-8">No radios connected</p>
@@ -110,9 +110,9 @@ function Dashboard({ radios, statistics, messages }: DashboardProps) {
               connectedRadios.map((radio) => (
                 <div key={radio.id} className="flex items-center gap-3 p-3 rounded-lg bg-slate-900/50">
                   <div className="status-dot status-connected" />
-                  <div className="flex-1">
-                    <p className="text-white font-medium">{radio.name}</p>
-                    <p className="text-xs text-slate-400">{radio.port}</p>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-white font-medium truncate">{radio.name}</p>
+                    <p className="text-xs text-slate-400 truncate">{radio.port}</p>
                   </div>
                   <div className="text-right">
                     <p className="text-sm text-green-400">↓ {radio.messagesReceived}</p>
@@ -125,8 +125,8 @@ function Dashboard({ radios, statistics, messages }: DashboardProps) {
         </div>
 
         {/* Recent Messages */}
-        <div className="card p-6">
-          <h3 className="text-xl font-bold text-white mb-4">Recent Messages</h3>
+        <div className="card p-4 md:p-6">
+          <h3 className="text-lg md:text-xl font-bold text-white mb-4">Recent Messages</h3>
           <div className="space-y-2 max-h-80 overflow-y-auto">
             {recentMessages.length === 0 ? (
               <p className="text-slate-400 text-center py-8">No messages yet</p>
@@ -186,23 +186,23 @@ function StatCard({ title, value, subtitle, total, icon, color }: StatCardProps)
   };
 
   return (
-    <div className="card p-6">
-      <div className="flex items-start justify-between mb-4">
-        <div className="flex-1">
-          <p className="text-slate-400 text-sm font-medium">{title}</p>
+    <div className="card p-3 sm:p-6">
+      <div className="flex items-start justify-between gap-2 mb-2 sm:mb-4">
+        <div className="flex-1 min-w-0">
+          <p className="text-slate-400 text-xs sm:text-sm font-medium leading-tight">{title}</p>
         </div>
-        <div className={`w-10 h-10 bg-gradient-to-br ${colors[color]} rounded-lg flex items-center justify-center`}>
+        <div className={`w-8 h-8 sm:w-10 sm:h-10 flex-shrink-0 bg-gradient-to-br ${colors[color]} rounded-lg flex items-center justify-center`}>
           <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             {icons[icon]}
           </svg>
         </div>
       </div>
       <div>
-        <p className="text-3xl font-bold text-white">
+        <p className="text-xl sm:text-3xl font-bold text-white whitespace-nowrap">
           {value}
           {total !== undefined && <span className="text-lg text-slate-400">/{total}</span>}
         </p>
-        {subtitle && <p className="text-sm text-slate-400 mt-1">{subtitle}</p>}
+        {subtitle && <p className="text-xs sm:text-sm text-slate-400 mt-1 truncate">{subtitle}</p>}
       </div>
     </div>
   );

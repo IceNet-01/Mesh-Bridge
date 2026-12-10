@@ -80,7 +80,10 @@ function ZoomToNode({ position, zoom }: { position: [number, number] | null; zoo
 
 export function MapView({ nodes, radios }: MapViewProps) {
   const [selectedNodePosition, setSelectedNodePosition] = useState<[number, number] | null>(null);
-  const [showNodeList, setShowNodeList] = useState(true);
+  // Node list open by default on wide screens; on phones the map gets the whole width
+  const [showNodeList, setShowNodeList] = useState(
+    () => typeof window === 'undefined' || window.matchMedia('(min-width: 768px)').matches
+  );
   const [mapLayer, setMapLayer] = useState<'osm' | 'satellite' | 'topo'>('osm');
 
   // Debug: Log nodes on mount and when they change
@@ -137,27 +140,30 @@ export function MapView({ nodes, radios }: MapViewProps) {
   const handleNodeClick = (node: MeshNode) => {
     if (node.position) {
       setSelectedNodePosition([node.position.latitude, node.position.longitude]);
+      // On phones the list covers the map: close it so the selected node is visible
+      if (!window.matchMedia('(min-width: 768px)').matches) setShowNodeList(false);
     }
   };
 
   return (
     <div className="flex flex-col h-full">
-      <div className="bg-white border-b border-gray-200 p-4">
-        <h1 className="text-2xl font-bold text-gray-900">Mesh Network Map</h1>
-        <p className="text-sm text-gray-600 mt-1">
+      <div className="bg-white border-b border-gray-200 px-4 py-2 md:p-4">
+        <h1 className="text-lg md:text-2xl font-bold text-gray-900">Mesh Network Map</h1>
+        <p className="text-xs md:text-sm text-gray-600 md:mt-1">
           Showing {positions.length} node{positions.length !== 1 ? 's' : ''} with location data
         </p>
       </div>
 
-      <div className="flex-1 relative flex">
-        {/* Node List Sidebar */}
+      <div className="flex-1 min-h-0 relative flex">
+        {/* Node List Sidebar (an overlay over the map on phones) */}
         {showNodeList && (
-          <div className="w-80 bg-white border-r border-gray-200 overflow-y-auto">
-            <div className="p-4 border-b border-gray-200 flex justify-between items-center">
+          <div className="absolute inset-y-0 left-0 z-[1001] w-[85%] max-w-xs shadow-2xl md:shadow-none md:static md:z-auto md:w-80 md:max-w-none bg-white border-r border-gray-200 overflow-y-auto">
+            <div className="px-4 py-1 md:py-4 border-b border-gray-200 flex justify-between items-center">
               <h2 className="font-semibold text-gray-900">Nodes ({nodes.length})</h2>
               <button
                 onClick={() => setShowNodeList(false)}
-                className="text-gray-400 hover:text-gray-600"
+                className="w-11 h-11 -mr-3 flex items-center justify-center text-gray-400 hover:text-gray-600"
+                aria-label="Hide node list"
               >
                 ✕
               </button>
@@ -215,7 +221,7 @@ export function MapView({ nodes, radios }: MapViewProps) {
         {!showNodeList && (
           <button
             onClick={() => setShowNodeList(true)}
-            className="absolute left-4 top-4 z-[1000] bg-white px-3 py-2 rounded shadow-lg border border-gray-200 hover:bg-gray-50"
+            className="absolute left-3 bottom-6 z-[1000] min-h-[44px] bg-white text-gray-900 px-3 py-2 rounded-lg shadow-lg border border-gray-200 hover:bg-gray-50"
           >
             📋 Show Nodes ({nodes.length})
           </button>
@@ -224,10 +230,10 @@ export function MapView({ nodes, radios }: MapViewProps) {
         {/* Map Container */}
         <div className="flex-1 relative">
           {/* Layer Switcher */}
-          <div className="absolute top-4 right-4 z-[1000] bg-white rounded-lg shadow-lg border border-gray-200 overflow-hidden">
+          <div className="absolute top-3 right-3 md:top-4 md:right-4 z-[1000] bg-white rounded-lg shadow-lg border border-gray-200 overflow-hidden">
             <button
               onClick={() => setMapLayer('osm')}
-              className={`px-4 py-2 text-sm font-medium transition-colors block w-full text-left ${
+              className={`px-3 md:px-4 py-2 min-h-[44px] md:min-h-0 text-sm font-medium transition-colors block w-full text-left ${
                 mapLayer === 'osm' ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'
               }`}
             >
@@ -235,7 +241,7 @@ export function MapView({ nodes, radios }: MapViewProps) {
             </button>
             <button
               onClick={() => setMapLayer('satellite')}
-              className={`px-4 py-2 text-sm font-medium transition-colors block w-full text-left border-t border-gray-200 ${
+              className={`px-3 md:px-4 py-2 min-h-[44px] md:min-h-0 text-sm font-medium transition-colors block w-full text-left border-t border-gray-200 ${
                 mapLayer === 'satellite' ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'
               }`}
             >
@@ -243,7 +249,7 @@ export function MapView({ nodes, radios }: MapViewProps) {
             </button>
             <button
               onClick={() => setMapLayer('topo')}
-              className={`px-4 py-2 text-sm font-medium transition-colors block w-full text-left border-t border-gray-200 ${
+              className={`px-3 md:px-4 py-2 min-h-[44px] md:min-h-0 text-sm font-medium transition-colors block w-full text-left border-t border-gray-200 ${
                 mapLayer === 'topo' ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'
               }`}
             >

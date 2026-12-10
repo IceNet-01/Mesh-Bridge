@@ -40,6 +40,7 @@ interface AppStore {
   // Actions
   initialize: () => void;
   connectToBridge: () => Promise<{ success: boolean; error?: string }>;
+  ensureBridgeConnection: () => Promise<void>;
   connectRadio: (port: string, protocol: string) => Promise<{ success: boolean; error?: string }>;
   scanAndConnectRadio: () => Promise<void>;
   scanBluetoothDevices: (onDeviceFound?: (device: any) => void) => Promise<any[]>;
@@ -224,6 +225,11 @@ export const useStore = create<AppStore>((set, get) => {
     set({ bridgeConnected: false });
   });
 
+  // Also fires after an automatic reconnect, so the UI leaves the "disconnected" state
+  manager.on('bridge-connected', () => {
+    set({ bridgeConnected: true });
+  });
+
   // AI event listeners
   manager.on('ai-config-update', (config: AIConfig) => {
     set({ aiConfig: config });
@@ -301,6 +307,10 @@ export const useStore = create<AppStore>((set, get) => {
         }
       }
       return result;
+    },
+
+    ensureBridgeConnection: async () => {
+      await manager.ensureConnected();
     },
 
     connectRadio: async (port: string, protocol: string) => {

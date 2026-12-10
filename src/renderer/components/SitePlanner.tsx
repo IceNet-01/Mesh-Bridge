@@ -433,7 +433,7 @@ function SitePlanner() {
             <div className="absolute top-4 right-4 z-[1000] bg-white rounded-lg shadow-lg border border-gray-200 overflow-hidden">
               <button
                 onClick={() => setMapLayer('osm')}
-                className={`px-4 py-2 text-sm font-medium transition-colors block w-full text-left ${
+                className={`px-4 py-2 min-h-[44px] md:min-h-0 text-sm font-medium transition-colors block w-full text-left ${
                   mapLayer === 'osm' ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'
                 }`}
               >
@@ -441,7 +441,7 @@ function SitePlanner() {
               </button>
               <button
                 onClick={() => setMapLayer('satellite')}
-                className={`px-4 py-2 text-sm font-medium transition-colors block w-full text-left border-t border-gray-200 ${
+                className={`px-4 py-2 min-h-[44px] md:min-h-0 text-sm font-medium transition-colors block w-full text-left border-t border-gray-200 ${
                   mapLayer === 'satellite' ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'
                 }`}
               >
@@ -449,7 +449,7 @@ function SitePlanner() {
               </button>
               <button
                 onClick={() => setMapLayer('topo')}
-                className={`px-4 py-2 text-sm font-medium transition-colors block w-full text-left border-t border-gray-200 ${
+                className={`px-4 py-2 min-h-[44px] md:min-h-0 text-sm font-medium transition-colors block w-full text-left border-t border-gray-200 ${
                   mapLayer === 'topo' ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'
                 }`}
               >

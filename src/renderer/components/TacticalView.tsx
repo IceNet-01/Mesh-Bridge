@@ -394,19 +394,19 @@ All devices must use the EXACT same PSK and channel index.`;
           <div className="flex gap-2 ml-auto">
             <button
               onClick={() => setMapLayer('osm')}
-              className={`text-xs px-3 py-1 rounded ${mapLayer === 'osm' ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-300'}`}
+              className={`text-xs px-3 py-1 min-h-[44px] md:min-h-0 rounded ${mapLayer === 'osm' ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-300'}`}
             >
               Street
             </button>
             <button
               onClick={() => setMapLayer('satellite')}
-              className={`text-xs px-3 py-1 rounded ${mapLayer === 'satellite' ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-300'}`}
+              className={`text-xs px-3 py-1 min-h-[44px] md:min-h-0 rounded ${mapLayer === 'satellite' ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-300'}`}
             >
               Satellite
             </button>
             <button
               onClick={() => setMapLayer('topo')}
-              className={`text-xs px-3 py-1 rounded ${mapLayer === 'topo' ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-300'}`}
+              className={`text-xs px-3 py-1 min-h-[44px] md:min-h-0 rounded ${mapLayer === 'topo' ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-300'}`}
             >
               Topo
             </button>
