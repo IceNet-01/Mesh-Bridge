@@ -34,6 +34,8 @@ ENVIRONMENT VARIABLES
 ================================================================================
 
   BRIDGE_PORT          8888   HTTP + WebSocket port (falls back to 9080, 7080, ...)
+  BRIDGE_TCP_RADIOS    unset  comma-separated host:port of networked radios
+                              (port 4403: WiFi radio, meshtasticd, radio agent)
   BRIDGE_SERIAL_PORTS  unset  comma-separated serial ports the server may open
                               (use /dev/serial/by-id/...; unset = all USB/ACM
                               ports not excluded in the UI)
@@ -52,6 +54,8 @@ FILES
   bridge-server/bridge-config.json settings from the UI (SECRETS: keep private)
   bridge-server/data/              nodes.json, messages.json (runtime)
   deploy/mesh-bridge.service.in    systemd unit template
+  agent/radio-agent.mjs            serves a USB radio over TCP (port 4403 framing)
+  deploy/mesh-radio-agent.service.in, scripts/write-agent-service.sh   its unit
   scripts/write-service.sh         fills in the template, checks Node + modules
   src/renderer/App.tsx             app shell (sidebar on desktop, MobileNav < 1024 px)
   src/renderer/components/navigation/tabRoutes.tsx   views (lazy-loaded)

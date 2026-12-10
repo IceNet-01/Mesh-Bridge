@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Store-and-forward** (#88): `#msg <shortname|!id> <text>` from the mesh, or the new Mailbox view, holds a message for an out-of-range node and delivers it as a direct message with `wantAck` when the node is next heard. The sender gets "queued" right away and a "delivered" DM later. Spaced deliveries (15 s), one burst per heard node, retried up to 5 times (10 min cooldown), 10 per node / 200 total, 7-day expiry, kept in `data/mailbox.json`. Dashboard DMs that aren't acknowledged can be held automatically. Tests: `node scripts/test-mailbox.mjs`.
 
+- **Networked radios** (#89): `tcpRadios` / `BRIDGE_TCP_RADIOS` (`host:port`) connect radios over the Meshtastic TCP API (port 4403 framing): WiFi/Ethernet radios, meshtasticd, or the new **radio agent** (`agent/radio-agent.mjs`), which serves a USB radio on another machine over TCP to an IP allowlist (systemd unit via `scripts/write-agent-service.sh`). Reconnected automatically. With two radios on different presets, one bridge joins the two meshes (forwarding by PSK).
+
 ### Removed
 - The dashboard's own auto-broadcast of weather alerts (#87). Every open dashboard polled NWS and broadcast severe alerts itself, deduplicated per tab only, and it defaulted to on, for California. The viewer now only displays; broadcasting is the server's job.
 
