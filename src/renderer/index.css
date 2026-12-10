@@ -276,9 +276,10 @@ body {
   }
 }
 
-/* Leaflet zoom buttons big enough for a thumb */
+/* Leaflet zoom buttons big enough for a thumb. One class more specific than Leaflet's own
+   rule: leaflet.css loads with the (lazy) map views, after this file, and would win a tie. */
 @media (pointer: coarse) {
-  .leaflet-touch .leaflet-bar a {
+  .leaflet-touch .leaflet-bar.leaflet-control a {
     width: 44px;
     height: 44px;
     line-height: 44px;

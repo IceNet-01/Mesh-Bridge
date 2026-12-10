@@ -8,6 +8,7 @@ import { getNavigationConfig } from './components/navigation/config';
 import { Tab } from './components/navigation/types';
 import { TAB_ROUTES } from './components/navigation/tabRoutes';
 import { MobileHeader, BottomTabBar, MoreSheet } from './components/navigation/MobileNav';
+import { ViewLoader } from './components/ViewLoader';
 
 // The open view is kept in the URL hash (#/messages), so a reload, the back button or a
 // home-screen bookmark returns to the same view
@@ -251,12 +252,16 @@ function App() {
         <div ref={scrollRef} className="flex-1 overflow-auto overscroll-contain">
           {isFullHeight ? (
             <div className="h-full">
-              <TabComponent {...getTabProps()} />
+              <ViewLoader viewKey={activeTab}>
+                <TabComponent {...getTabProps()} />
+              </ViewLoader>
             </div>
           ) : (
             <div className="px-safe">
               <div className="p-3 sm:p-4 lg:p-6">
-                <TabComponent {...getTabProps()} />
+                <ViewLoader viewKey={activeTab}>
+                  <TabComponent {...getTabProps()} />
+                </ViewLoader>
               </div>
             </div>
           )}
